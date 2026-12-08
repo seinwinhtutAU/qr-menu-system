@@ -48,7 +48,21 @@ interface TableData {
   name: string;
   seats: number;
   isActive: boolean;
+  qrToken?: string | null;
   orders: { id: string; status: string; totalCents: number }[];
+}
+
+interface OnlineQrData {
+  id: string;
+  code: string;
+  token?: string | null;
+  label: string;
+  note: string;
+  isActive: boolean;
+  expiresAt?: string | null;
+  maxUses?: number | null;
+  usedCount: number;
+  createdAt: string;
 }
 
 export function OwnerConsoleClient({ user }: { user: OwnerUser }) {
@@ -85,15 +99,26 @@ export function OwnerConsoleClient({ user }: { user: OwnerUser }) {
     seats: "4",
   });
   const [tableError, setTableError] = useState("");
-  const [copiedOnlineLink, setCopiedOnlineLink] = useState(false);
+  const [onlineQrCodes, setOnlineQrCodes] = useState<OnlineQrData[]>([]);
+  const [onlineQrModalOpen, setOnlineQrModalOpen] = useState(false);
+  const [onlineQrForm, setOnlineQrForm] = useState({
+    label: "",
+    note: "",
+    expiresInMinutes: "120",
+    maxUses: "1",
+  });
+  const [onlineQrError, setOnlineQrError] = useState("");
+  const [copiedQrId, setCopiedQrId] = useState<string | null>(null);
 
   const fetchAll = useCallback(async () => {
-    const [menuRes, tablesRes, receiptsRes, ordersRes] = await Promise.all([
-      fetch("/api/menu?includeUnavailable=true", { cache: "no-store" }),
-      fetch("/api/tables", { cache: "no-store" }),
-      fetch("/api/receipts", { cache: "no-store" }),
-      fetch("/api/orders?status=ACTIVE", { cache: "no-store" }),
-    ]);
+    const [menuRes, tablesRes, receiptsRes, ordersRes, onlineQrRes] =
+      await Promise.all([
+        fetch("/api/menu?includeUnavailable=true", { cache: "no-store" }),
+        fetch("/api/tables", { cache: "no-store" }),
+        fetch("/api/receipts", { cache: "no-store" }),
+        fetch("/api/orders?status=ACTIVE", { cache: "no-store" }),
+        fetch("/api/online-qr", { cache: "no-store" }),
+      ]);
 
     if (menuRes.ok) {
       const data = await menuRes.json();
@@ -116,7 +141,81 @@ export function OwnerConsoleClient({ user }: { user: OwnerUser }) {
       const data = await ordersRes.json();
       setOpenOrdersCount((data.orders ?? []).length);
     }
+    if (onlineQrRes.ok) {
+      const data = await onlineQrRes.json();
+      setOnlineQrCodes(data.qrCodes ?? []);
+    }
   }, []);
+
+  async function downloadLabeledQrPng(svgUrl: string, filename: string) {
+    try {
+      const res = await fetch(svgUrl, { cache: "no-store" });
+      if (!res.ok) return;
+      const svgText = await res.text();
+      const blob = new Blob([svgText], { type: "image/svg+xml;charset=utf-8" });
+      const blobUrl = URL.createObjectURL(blob);
+
+      const img = new Image();
+      img.onload = () => {
+        const scale = 2;
+        const canvas = document.createElement("canvas");
+        canvas.width = img.width * scale;
+        canvas.height = img.height * scale;
+        const ctx = canvas.getContext("2d");
+        if (ctx) {
+          ctx.fillStyle = "#FFFFFF";
+          ctx.fillRect(0, 0, canvas.width, canvas.height);
+          ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+          const pngUrl = canvas.toDataURL("image/png");
+          const link = document.createElement("a");
+          link.href = pngUrl;
+          link.download = filename;
+          link.click();
+        }
+        URL.revokeObjectURL(blobUrl);
+      };
+      img.src = blobUrl;
+    } catch {
+      // Fallback ignored
+    }
+  }
+
+  async function handleCreateOnlineQr(e: React.FormEvent) {
+    e.preventDefault();
+    setOnlineQrError("");
+    const res = await fetch("/api/online-qr", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        label: onlineQrForm.label,
+        note: onlineQrForm.note,
+        expiresInMinutes: Number(onlineQrForm.expiresInMinutes) || 120,
+        maxUses: onlineQrForm.maxUses === "UNLIMITED" ? null : Number(onlineQrForm.maxUses),
+      }),
+    });
+    const data = await res.json();
+    if (!res.ok) {
+      setOnlineQrError(data.error || "Failed to create online QR code");
+      return;
+    }
+    setOnlineQrModalOpen(false);
+    setOnlineQrForm({ label: "", note: "", expiresInMinutes: "120", maxUses: "1" });
+    await fetchAll();
+  }
+
+  async function handleToggleOnlineQrActive(qr: OnlineQrData) {
+    await fetch(`/api/online-qr/${qr.id}`, {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ isActive: !qr.isActive }),
+    });
+    await fetchAll();
+  }
+
+  async function handleDeleteOnlineQr(id: string) {
+    await fetch(`/api/online-qr/${id}`, { method: "DELETE" });
+    await fetchAll();
+  }
 
   useEffect(() => {
     fetchAll();
@@ -538,65 +637,159 @@ export function OwnerConsoleClient({ user }: { user: OwnerUser }) {
             </section>
           </div>
         ) : (
-          <div className="space-y-6">
-            {/* Online Ordering Storefront Card */}
-            <div className="flex flex-col justify-between gap-5 rounded-2xl border border-[#E7ECE9] bg-white p-5 sm:flex-row sm:items-center">
-              <div className="flex items-center gap-4">
-                <img
-                  src="/api/online/qr?format=svg"
-                  alt="QR code for Online Ordering"
-                  className="h-24 w-24 shrink-0 rounded-xl border border-[#E7ECE9] bg-[#FAFBF9] p-1.5"
-                />
+          <div className="space-y-8">
+            {/* Temporary Online QR Codes Section */}
+            <div>
+              <div className="mb-4 flex items-center justify-between">
                 <div>
-                  <span className="rounded-full bg-[#EEF4F0] px-2.5 py-0.5 text-[11px] font-semibold text-[#163A2B]">
-                    Online Storefront · Pickup &amp; Delivery
-                  </span>
-                  <h2 className="font-display mt-1.5 text-xl font-semibold text-[#1D2422]">
-                    Online Ordering Link &amp; QR
+                  <h2 className="font-display text-2xl font-semibold text-[#1D2422]">
+                    Temporary Online QR Codes
                   </h2>
-                  <p className="mt-0.5 text-xs text-[#5A6560]">
-                    Share <code className="text-[#163A2B]">/order</code> on social media, flyers, or storefront windows for takeout &amp; delivery.
+                  <p className="text-xs text-[#5A6560]">
+                    Issue time-limited or single-use QR codes for online pickup &amp; delivery orders
                   </p>
                 </div>
-              </div>
-
-              <div className="flex flex-wrap items-center gap-2">
                 <button
                   type="button"
                   onClick={() => {
-                    const url = `${window.location.origin}/order`;
-                    navigator.clipboard?.writeText(url);
-                    setCopiedOnlineLink(true);
-                    setTimeout(() => setCopiedOnlineLink(false), 2000);
+                    setOnlineQrError("");
+                    setOnlineQrModalOpen(true);
                   }}
-                  className="inline-flex cursor-pointer items-center gap-1.5 rounded-xl border border-[#E7ECE9] bg-[#FAFBF9] px-3.5 py-2 text-xs font-semibold text-[#1D2422] hover:border-[#163A2B]"
+                  className="inline-flex cursor-pointer items-center gap-1.5 rounded-xl bg-[#163A2B] px-4 py-2 text-xs font-semibold text-white hover:bg-[#1E4D39]"
                 >
-                  {copiedOnlineLink ? (
-                    <>
-                      <Check className="h-3.5 w-3.5 text-emerald-700" />
-                      <span>Copied</span>
-                    </>
-                  ) : (
-                    <span>Copy Link</span>
-                  )}
+                  <Plus className="h-4 w-4" />
+                  <span>Issue Online QR</span>
                 </button>
-                <a
-                  href="/api/online/qr?format=png"
-                  download="online-ordering-qr.png"
-                  className="inline-flex items-center gap-1.5 rounded-xl border border-[#E7ECE9] bg-white px-3.5 py-2 text-xs font-semibold text-[#1D2422] hover:border-[#163A2B]"
-                >
-                  <Download className="h-3.5 w-3.5" />
-                  <span>Download QR</span>
-                </a>
-                <Link
-                  href="/order"
-                  target="_blank"
-                  className="inline-flex items-center gap-1.5 rounded-xl bg-[#163A2B] px-3.5 py-2 text-xs font-semibold text-white hover:bg-[#1E4D39]"
-                >
-                  <ExternalLink className="h-3.5 w-3.5" />
-                  <span>Open /order</span>
-                </Link>
               </div>
+
+              {onlineQrCodes.length === 0 ? (
+                <div className="rounded-2xl border border-dashed border-[#E7ECE9] bg-white p-6 text-center text-xs text-[#5A6560]">
+                  No temporary Online QR codes issued yet. Click &ldquo;Issue Online QR&rdquo; to generate a time-limited or single-use code.
+                </div>
+              ) : (
+                <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+                  {onlineQrCodes.map((qr) => {
+                    const isExpired =
+                      qr.expiresAt ? new Date(qr.expiresAt).getTime() <= Date.now() : false;
+                    const isUsedUp =
+                      qr.maxUses !== null &&
+                      qr.maxUses !== undefined &&
+                      qr.usedCount >= qr.maxUses;
+                    const isUsable = qr.isActive && !isExpired && !isUsedUp;
+
+                    return (
+                      <div
+                        key={qr.id}
+                        className={`flex flex-col justify-between rounded-2xl border border-[#E7ECE9] bg-white p-5 ${
+                          !isUsable ? "opacity-65" : ""
+                        }`}
+                      >
+                        <div className="flex items-start justify-between gap-2">
+                          <div>
+                            <h3 className="text-base font-bold text-[#1D2422]">
+                              {qr.label}
+                            </h3>
+                            <p className="mt-0.5 text-xs text-[#5A6560]">
+                              Uses: {qr.usedCount}
+                              {qr.maxUses ? ` / ${qr.maxUses}` : " (unlimited)"}
+                              {qr.expiresAt
+                                ? ` · Exp ${new Date(qr.expiresAt).toLocaleTimeString([], {
+                                    hour: "2-digit",
+                                    minute: "2-digit",
+                                  })}`
+                                : ""}
+                            </p>
+                          </div>
+                          <div className="flex items-center gap-1.5">
+                            <button
+                              type="button"
+                              onClick={() => handleToggleOnlineQrActive(qr)}
+                              className={`cursor-pointer rounded-full px-2.5 py-0.5 text-[11px] font-semibold ${
+                                isUsable
+                                  ? "bg-emerald-50 text-emerald-700"
+                                  : isUsedUp || isExpired
+                                    ? "bg-red-50 text-red-700"
+                                    : "bg-stone-100 text-stone-600"
+                              }`}
+                            >
+                              {isUsedUp
+                                ? "Used Up"
+                                : isExpired
+                                  ? "Expired"
+                                  : qr.isActive
+                                    ? "Active"
+                                    : "Paused"}
+                            </button>
+                            <button
+                              type="button"
+                              aria-label={`Delete ${qr.label}`}
+                              onClick={() => handleDeleteOnlineQr(qr.id)}
+                              className="cursor-pointer rounded-lg border border-[#E7ECE9] p-1 text-[#5A6560] hover:border-red-300 hover:text-red-700"
+                            >
+                              <Trash2 className="h-3.5 w-3.5" />
+                            </button>
+                          </div>
+                        </div>
+
+                        <div className="my-4 flex flex-col items-center rounded-xl border border-[#E7ECE9] bg-[#FAFBF9] p-3">
+                          <img
+                            src={`/api/online/qr?code=${encodeURIComponent(qr.code)}&format=svg`}
+                            alt={`QR code for ${qr.label}`}
+                            className="h-44 w-auto rounded-lg bg-white"
+                          />
+                        </div>
+
+                        <div className="flex flex-wrap gap-2">
+                          {qr.token && (
+                            <button
+                              type="button"
+                              onClick={() => {
+                                const url = `${window.location.origin}/o/${encodeURIComponent(qr.token!)}`;
+                                navigator.clipboard?.writeText(url);
+                                setCopiedQrId(qr.id);
+                                setTimeout(() => setCopiedQrId(null), 2000);
+                              }}
+                              className="inline-flex cursor-pointer items-center justify-center gap-1 rounded-xl border border-[#E7ECE9] bg-[#FAFBF9] px-3 py-2 text-xs font-semibold text-[#1D2422] hover:border-[#163A2B]"
+                            >
+                              {copiedQrId === qr.id ? (
+                                <>
+                                  <Check className="h-3.5 w-3.5 text-emerald-700" />
+                                  <span>Copied</span>
+                                </>
+                              ) : (
+                                <span>Copy</span>
+                              )}
+                            </button>
+                          )}
+                          <button
+                            type="button"
+                            onClick={() =>
+                              downloadLabeledQrPng(
+                                `/api/online/qr?code=${encodeURIComponent(qr.code)}&format=svg`,
+                                `online-${qr.code.toLowerCase()}-qr.png`
+                              )
+                            }
+                            className="inline-flex flex-1 cursor-pointer items-center justify-center gap-1.5 rounded-xl border border-[#E7ECE9] bg-white px-3 py-2 text-xs font-semibold text-[#1D2422] hover:border-[#163A2B]"
+                          >
+                            <Download className="h-3.5 w-3.5" />
+                            <span>Download PNG</span>
+                          </button>
+                          {qr.token && isUsable && (
+                            <Link
+                              href={`/o/${encodeURIComponent(qr.token)}`}
+                              target="_blank"
+                              className="inline-flex items-center justify-center gap-1 rounded-xl bg-[#163A2B] px-3 py-2 text-xs font-semibold text-white hover:bg-[#1E4D39]"
+                            >
+                              <ExternalLink className="h-3.5 w-3.5" />
+                              <span>Open</span>
+                            </Link>
+                          )}
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
             </div>
 
             <div className="mb-5 flex items-center justify-between">
@@ -653,34 +846,38 @@ export function OwnerConsoleClient({ user }: { user: OwnerUser }) {
                     </button>
                   </div>
 
-                  <div className="my-4 flex flex-col items-center rounded-xl border border-[#E7ECE9] bg-[#FAFBF9] p-4">
+                  <div className="my-4 flex flex-col items-center rounded-xl border border-[#E7ECE9] bg-[#FAFBF9] p-3">
                     <img
                       src={`/api/tables/${table.id}/qr?format=svg`}
                       alt={`QR code for ${table.name}`}
-                      className="h-36 w-36 rounded-lg bg-white p-2"
+                      className="h-44 w-auto rounded-lg bg-white"
                     />
-                    <p className="mt-2 text-[11px] text-[#5A6560]">
-                      /menu/{table.code}
-                    </p>
                   </div>
 
                   <div className="flex gap-2">
-                    <a
-                      href={`/api/tables/${table.id}/qr?format=png`}
-                      download={`table-${table.code}-qr.png`}
-                      className="inline-flex flex-1 items-center justify-center gap-1.5 rounded-xl border border-[#E7ECE9] bg-white px-3 py-2 text-xs font-semibold text-[#1D2422] hover:border-[#163A2B]"
+                    <button
+                      type="button"
+                      onClick={() =>
+                        downloadLabeledQrPng(
+                          `/api/tables/${table.id}/qr?format=svg`,
+                          `table-${table.code}-qr.png`
+                        )
+                      }
+                      className="inline-flex flex-1 cursor-pointer items-center justify-center gap-1.5 rounded-xl border border-[#E7ECE9] bg-white px-3 py-2 text-xs font-semibold text-[#1D2422] hover:border-[#163A2B]"
                     >
                       <Download className="h-3.5 w-3.5" />
                       <span>Download PNG</span>
-                    </a>
-                    <Link
-                      href={`/menu/${table.code}`}
-                      target="_blank"
-                      className="inline-flex items-center justify-center gap-1.5 rounded-xl bg-[#163A2B] px-3 py-2 text-xs font-semibold text-white hover:bg-[#1E4D39]"
-                    >
-                      <ExternalLink className="h-3.5 w-3.5" />
-                      <span>Open</span>
-                    </Link>
+                    </button>
+                    {table.qrToken && (
+                      <Link
+                        href={`/t/${encodeURIComponent(table.qrToken)}`}
+                        target="_blank"
+                        className="inline-flex items-center justify-center gap-1.5 rounded-xl bg-[#163A2B] px-3 py-2 text-xs font-semibold text-white hover:bg-[#1E4D39]"
+                      >
+                        <ExternalLink className="h-3.5 w-3.5" />
+                        <span>Open</span>
+                      </Link>
+                    )}
                   </div>
                 </div>
               ))}
@@ -912,6 +1109,116 @@ export function OwnerConsoleClient({ user }: { user: OwnerUser }) {
                 className="w-full rounded-xl bg-[#163A2B] py-2.5 text-sm font-semibold text-white hover:bg-[#1E4D39]"
               >
                 Create Table &amp; QR Code
+              </button>
+            </form>
+          </div>
+        </div>
+      )}
+      {/* New Labeled Online QR Modal */}
+      {onlineQrModalOpen && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4">
+          <div className="w-full max-w-sm rounded-2xl bg-white p-6 shadow-xl">
+            <div className="mb-4 flex items-center justify-between border-b border-[#E7ECE9] pb-3">
+              <h2 className="font-display text-xl font-semibold text-[#1D2422]">
+                Add Labeled Online QR
+              </h2>
+              <button
+                type="button"
+                onClick={() => setOnlineQrModalOpen(false)}
+                className="rounded-lg p-1 text-[#5A6560] hover:bg-[#FAFBF9]"
+              >
+                <X className="h-5 w-5" />
+              </button>
+            </div>
+
+            <form onSubmit={handleCreateOnlineQr} className="space-y-4">
+              <div>
+                <label className="mb-1 block text-xs font-medium text-[#1D2422]">
+                  Label (Printed on QR) *
+                </label>
+                <input
+                  type="text"
+                  required
+                  value={onlineQrForm.label}
+                  onChange={(e) =>
+                    setOnlineQrForm({ ...onlineQrForm, label: e.target.value })
+                  }
+                  placeholder="e.g., Customer Order, VIP Takeout"
+                  className="w-full rounded-xl border border-[#E7ECE9] bg-[#FAFBF9] px-3 py-2 text-sm outline-none focus:border-[#163A2B]"
+                />
+              </div>
+
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label className="mb-1 block text-xs font-medium text-[#1D2422]">
+                    Expires After
+                  </label>
+                  <select
+                    value={onlineQrForm.expiresInMinutes}
+                    onChange={(e) =>
+                      setOnlineQrForm({
+                        ...onlineQrForm,
+                        expiresInMinutes: e.target.value,
+                      })
+                    }
+                    className="w-full rounded-xl border border-[#E7ECE9] bg-[#FAFBF9] px-3 py-2 text-sm outline-none focus:border-[#163A2B]"
+                  >
+                    <option value="30">30 minutes</option>
+                    <option value="120">2 hours</option>
+                    <option value="720">12 hours</option>
+                    <option value="1440">24 hours</option>
+                    <option value="10080">7 days</option>
+                  </select>
+                </div>
+
+                <div>
+                  <label className="mb-1 block text-xs font-medium text-[#1D2422]">
+                    Usage Limit
+                  </label>
+                  <select
+                    value={onlineQrForm.maxUses}
+                    onChange={(e) =>
+                      setOnlineQrForm({
+                        ...onlineQrForm,
+                        maxUses: e.target.value,
+                      })
+                    }
+                    className="w-full rounded-xl border border-[#E7ECE9] bg-[#FAFBF9] px-3 py-2 text-sm outline-none focus:border-[#163A2B]"
+                  >
+                    <option value="1">Single-use (1 order)</option>
+                    <option value="5">5 orders</option>
+                    <option value="20">20 orders</option>
+                    <option value="UNLIMITED">Unlimited (until expiry)</option>
+                  </select>
+                </div>
+              </div>
+
+              <div>
+                <label className="mb-1 block text-xs font-medium text-[#1D2422]">
+                  Subtitle / Note on QR (Optional)
+                </label>
+                <input
+                  type="text"
+                  value={onlineQrForm.note}
+                  onChange={(e) =>
+                    setOnlineQrForm({ ...onlineQrForm, note: e.target.value })
+                  }
+                  placeholder="e.g., Scan for Pickup & Free Delivery"
+                  className="w-full rounded-xl border border-[#E7ECE9] bg-[#FAFBF9] px-3 py-2 text-sm outline-none focus:border-[#163A2B]"
+                />
+              </div>
+
+              {onlineQrError && (
+                <div className="rounded-xl border border-red-200 bg-red-50 px-3 py-2 text-xs text-red-700">
+                  {onlineQrError}
+                </div>
+              )}
+
+              <button
+                type="submit"
+                className="w-full cursor-pointer rounded-xl bg-[#163A2B] py-2.5 text-sm font-semibold text-white hover:bg-[#1E4D39]"
+              >
+                Create Labeled Online QR
               </button>
             </form>
           </div>

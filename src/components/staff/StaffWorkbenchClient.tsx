@@ -17,6 +17,10 @@ import {
   Banknote,
   QrCode,
   Search,
+  Phone,
+  MapPin,
+  Clock,
+  User as UserIcon,
 } from "lucide-react";
 import {
   formatCents,
@@ -49,6 +53,7 @@ interface OrderRecord {
   deliveryAddress: string;
   pickupTime: string;
   deliveryFeeCents: number;
+  qrSource: string;
   status: string;
   notes: string;
   subtotalCents: number;
@@ -71,6 +76,7 @@ interface ReceiptRecord {
   orderType: string;
   customerName: string;
   customerPhone: string;
+  qrSource: string;
   paymentMethod: string;
   subtotalCents: number;
   taxCents: number;
@@ -89,6 +95,7 @@ interface ReceiptRecord {
     id: string;
     orderNumber: string;
     deliveryAddress?: string;
+    pickupTime?: string;
     items: OrderItemRecord[];
   }[];
 }
@@ -107,6 +114,7 @@ export function StaffWorkbenchClient({ user }: { user: StaffUser }) {
   const [activeTab, setActiveTab] = useState<"ORDERS" | "RECEIPTS">("ORDERS");
   const [statusFilter, setStatusFilter] = useState<string>("ACTIVE");
   const [orderTypeFilter, setOrderTypeFilter] = useState<string>("ALL");
+  const [orderSearch, setOrderSearch] = useState("");
   const [orders, setOrders] = useState<OrderRecord[]>([]);
   const [receipts, setReceipts] = useState<ReceiptRecord[]>([]);
   const [receiptSearch, setReceiptSearch] = useState("");
@@ -228,6 +236,21 @@ export function StaffWorkbenchClient({ user }: { user: StaffUser }) {
     [orders]
   );
 
+  const filteredOrders = useMemo(() => {
+    const q = orderSearch.trim().toLowerCase();
+    if (!q) return orders;
+    return orders.filter(
+      (o) =>
+        o.orderNumber.toLowerCase().includes(q) ||
+        o.customerName.toLowerCase().includes(q) ||
+        o.customerPhone.toLowerCase().includes(q) ||
+        o.deliveryAddress.toLowerCase().includes(q) ||
+        o.qrSource.toLowerCase().includes(q) ||
+        (o.table?.name.toLowerCase().includes(q) ?? false) ||
+        (o.table?.code.toLowerCase().includes(q) ?? false)
+    );
+  }, [orders, orderSearch]);
+
   const filteredReceipts = useMemo(() => {
     const q = receiptSearch.trim().toLowerCase();
     if (!q) return receipts;
@@ -326,28 +349,41 @@ export function StaffWorkbenchClient({ user }: { user: StaffUser }) {
       <main className="no-print mx-auto max-w-6xl px-4 py-6 sm:px-6">
         {activeTab === "ORDERS" ? (
           <div>
-            {/* Channel & Status Filters */}
+            {/* Channel, Search & Status Filters */}
             <div className="mb-6 flex flex-col gap-3">
-              <div className="flex flex-wrap gap-2">
-                {[
-                  { key: "ALL", label: "All Channels" },
-                  { key: "DINE_IN", label: "Dine-In (Tables)" },
-                  { key: "PICKUP", label: "Online Pickup" },
-                  { key: "DELIVERY", label: "Online Delivery" },
-                ].map((ch) => (
-                  <button
-                    key={ch.key}
-                    type="button"
-                    onClick={() => setOrderTypeFilter(ch.key)}
-                    className={`cursor-pointer rounded-xl px-3.5 py-1.5 text-xs font-semibold transition ${
-                      orderTypeFilter === ch.key
-                        ? "bg-[#1D2422] text-white"
-                        : "border border-[#E7ECE9] bg-white text-[#5A6560] hover:text-[#1D2422]"
-                    }`}
-                  >
-                    {ch.label}
-                  </button>
-                ))}
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <div className="flex flex-wrap gap-2">
+                  {[
+                    { key: "ALL", label: "All Channels" },
+                    { key: "DINE_IN", label: "Dine-In (Tables)" },
+                    { key: "PICKUP", label: "Online Pickup" },
+                    { key: "DELIVERY", label: "Online Delivery" },
+                  ].map((ch) => (
+                    <button
+                      key={ch.key}
+                      type="button"
+                      onClick={() => setOrderTypeFilter(ch.key)}
+                      className={`cursor-pointer rounded-xl px-3.5 py-1.5 text-xs font-semibold transition ${
+                        orderTypeFilter === ch.key
+                          ? "bg-[#1D2422] text-white"
+                          : "border border-[#E7ECE9] bg-white text-[#5A6560] hover:text-[#1D2422]"
+                      }`}
+                    >
+                      {ch.label}
+                    </button>
+                  ))}
+                </div>
+
+                <div className="relative w-full sm:w-72">
+                  <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[#5A6560]" />
+                  <input
+                    type="text"
+                    value={orderSearch}
+                    onChange={(e) => setOrderSearch(e.target.value)}
+                    placeholder="Search customer, phone, order #..."
+                    className="w-full rounded-xl border border-[#E7ECE9] bg-white py-2 pl-9 pr-3 text-xs text-[#1D2422] outline-none focus:border-[#163A2B]"
+                  />
+                </div>
               </div>
 
               <div className="flex flex-wrap gap-2">
@@ -376,18 +412,18 @@ export function StaffWorkbenchClient({ user }: { user: StaffUser }) {
               </div>
             </div>
 
-            {orders.length === 0 ? (
+            {filteredOrders.length === 0 ? (
               <div className="rounded-2xl border border-[#E7ECE9] bg-white p-12 text-center">
                 <p className="text-base font-medium text-[#1D2422]">
                   No orders in this view
                 </p>
                 <p className="mt-1 text-sm text-[#5A6560]">
-                  New customer QR orders will appear here automatically.
+                  New table QR and online orders will appear here automatically.
                 </p>
               </div>
             ) : (
               <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-3">
-                {orders.map((order) => (
+                {filteredOrders.map((order) => (
                   <div
                     key={order.id}
                     className="flex flex-col justify-between rounded-2xl border border-[#E7ECE9] bg-white p-5"
@@ -432,18 +468,37 @@ export function StaffWorkbenchClient({ user }: { user: StaffUser }) {
                       </div>
 
                       {order.orderType !== "DINE_IN" && (
-                        <div className="mt-3 rounded-xl border border-[#E7ECE9] bg-[#FAFBF9] p-2.5 text-xs text-[#1D2422]">
-                          <p className="font-semibold">
-                            {order.customerName} · {order.customerPhone}
-                          </p>
+                        <div className="mt-3 space-y-1.5 rounded-xl border border-[#E7ECE9] bg-[#FAFBF9] p-3 text-xs text-[#1D2422]">
+                          <div className="flex items-center justify-between gap-2">
+                            <span className="inline-flex items-center gap-1.5 font-bold text-[#1D2422]">
+                              <UserIcon className="h-3.5 w-3.5 text-[#163A2B]" />
+                              <span>{order.customerName || "Online Guest"}</span>
+                            </span>
+                            {order.customerPhone && (
+                              <a
+                                href={`tel:${order.customerPhone}`}
+                                className="inline-flex items-center gap-1 rounded-md bg-white px-2 py-0.5 font-medium text-[#163A2B] border border-[#E7ECE9] hover:border-[#163A2B]"
+                              >
+                                <Phone className="h-3 w-3" />
+                                <span>{order.customerPhone}</span>
+                              </a>
+                            )}
+                          </div>
+                          {order.orderType !== "DINE_IN" && order.qrSource && (
+                            <span className="rounded-md bg-[#EEF4F0] px-2 py-0.5 text-[11px] font-medium text-[#163A2B]">
+                              QR: {order.qrSource}
+                            </span>
+                          )}
                           {order.orderType === "PICKUP" && order.pickupTime && (
-                            <p className="mt-0.5 text-[#5A6560]">
-                              Pickup: {order.pickupTime}
+                            <p className="flex items-center gap-1.5 text-[#5A6560]">
+                              <Clock className="h-3.5 w-3.5 shrink-0 text-[#B87D2B]" />
+                              <span>Pickup: {order.pickupTime}</span>
                             </p>
                           )}
                           {order.orderType === "DELIVERY" && order.deliveryAddress && (
-                            <p className="mt-0.5 text-[#5A6560]">
-                              Deliver to: {order.deliveryAddress}
+                            <p className="flex items-start gap-1.5 text-[#5A6560]">
+                              <MapPin className="mt-0.5 h-3.5 w-3.5 shrink-0 text-sky-700" />
+                              <span>{order.deliveryAddress}</span>
                             </p>
                           )}
                         </div>
@@ -611,11 +666,23 @@ export function StaffWorkbenchClient({ user }: { user: StaffUser }) {
                           {receipt.receiptNumber}
                         </td>
                         <td className="px-4 py-3 text-[#5A6560]">
-                          {receipt.table
-                            ? `${receipt.table.name} (${receipt.table.code})`
-                            : `${getOrderTypeLabel(receipt.orderType)}${
-                                receipt.customerName ? ` · ${receipt.customerName}` : ""
-                              }`}
+                          {receipt.table ? (
+                            <span>
+                              {receipt.table.name} ({receipt.table.code})
+                            </span>
+                          ) : (
+                            <div>
+                              <span className="font-medium text-[#1D2422]">
+                                {getOrderTypeLabel(receipt.orderType)}
+                                {receipt.customerName ? ` · ${receipt.customerName}` : ""}
+                              </span>
+                              {receipt.customerPhone && (
+                                <p className="text-xs text-[#5A6560]">
+                                  {receipt.customerPhone}
+                                </p>
+                              )}
+                            </div>
+                          )}
                         </td>
                         <td className="px-4 py-3">
                           <span className="rounded-md bg-[#EEF4F0] px-2 py-0.5 text-xs font-medium text-[#163A2B]">
@@ -801,6 +868,12 @@ export function StaffWorkbenchClient({ user }: { user: StaffUser }) {
                       : getOrderTypeLabel(activeReceipt.orderType)}
                   </span>
                 </div>
+                {!activeReceipt.table && activeReceipt.qrSource && (
+                  <div className="flex justify-between">
+                    <span>QR Source:</span>
+                    <span>{activeReceipt.qrSource}</span>
+                  </div>
+                )}
                 {!activeReceipt.table && activeReceipt.customerName && (
                   <div className="flex justify-between">
                     <span>Customer:</span>
@@ -813,6 +886,22 @@ export function StaffWorkbenchClient({ user }: { user: StaffUser }) {
                     <span>{activeReceipt.customerPhone}</span>
                   </div>
                 )}
+                {!activeReceipt.table &&
+                  activeReceipt.orders[0]?.pickupTime && (
+                    <div className="flex justify-between">
+                      <span>Pickup:</span>
+                      <span>{activeReceipt.orders[0].pickupTime}</span>
+                    </div>
+                  )}
+                {!activeReceipt.table &&
+                  activeReceipt.orders[0]?.deliveryAddress && (
+                    <div className="flex justify-between gap-4">
+                      <span>Address:</span>
+                      <span className="text-right">
+                        {activeReceipt.orders[0].deliveryAddress}
+                      </span>
+                    </div>
+                  )}
                 <div className="flex justify-between">
                   <span>Date:</span>
                   <span>

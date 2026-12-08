@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/db";
 import { requireRole } from "@/lib/auth";
 import { calculateTotals, generateReceiptNumber } from "@/lib/format";
+import { generateOpaqueToken } from "@/lib/tokens";
 
 const VALID_PAYMENT_METHODS = ["CASH", "CARD", "QR_PAY"];
 
@@ -87,6 +88,7 @@ export async function POST(req: NextRequest) {
           tableId: tableId || primaryOrder.tableId || null,
           customerName: primaryOrder.customerName,
           customerPhone: primaryOrder.customerPhone,
+          qrSource: primaryOrder.qrSource,
           issuedById: auth.session.userId,
           paymentMethod,
           subtotalCents: totals.subtotalCents,
@@ -103,6 +105,15 @@ export async function POST(req: NextRequest) {
           acceptedById: auth.session.userId,
         },
       });
+
+      // Rotate table seating session on checkout so next party sees a clean slate
+      const resolvedTableId = tableId || primaryOrder.tableId;
+      if (resolvedTableId) {
+        await tx.restaurantTable.update({
+          where: { id: resolvedTableId },
+          data: { activeSessionId: generateOpaqueToken() },
+        });
+      }
 
       return tx.receipt.findUnique({
         where: { id: createdReceipt.id },

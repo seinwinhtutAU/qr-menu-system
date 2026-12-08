@@ -1,8 +1,14 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/db";
 import { requireRole } from "@/lib/auth";
+import { generateOpaqueToken } from "@/lib/tokens";
 
 export async function GET() {
+  const auth = await requireRole(["STAFF", "OWNER"]);
+  if ("error" in auth) {
+    return NextResponse.json({ error: auth.error }, { status: auth.status });
+  }
+
   const tables = await prisma.restaurantTable.findMany({
     orderBy: [{ code: "asc" }],
     include: {
@@ -49,7 +55,14 @@ export async function POST(req: NextRequest) {
     }
 
     const table = await prisma.restaurantTable.create({
-      data: { code, name, seats, isActive: true },
+      data: {
+        code,
+        name,
+        seats,
+        isActive: true,
+        qrToken: generateOpaqueToken(),
+        activeSessionId: generateOpaqueToken(),
+      },
     });
     return NextResponse.json({ table }, { status: 201 });
   } catch (error) {

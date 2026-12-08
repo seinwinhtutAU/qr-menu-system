@@ -1,6 +1,22 @@
 export const TAX_RATE = 0.08;
 export const DEFAULT_DELIVERY_FEE_CENTS = 0;
 
+export function isOnlineQrValid(qr: {
+  isActive: boolean;
+  expiresAt: Date | null;
+  maxUses: number | null;
+  usedCount: number;
+}): { valid: boolean; reason?: "INACTIVE" | "EXPIRED" | "USED_UP" } {
+  if (!qr.isActive) return { valid: false, reason: "INACTIVE" };
+  if (qr.expiresAt && qr.expiresAt.getTime() <= Date.now()) {
+    return { valid: false, reason: "EXPIRED" };
+  }
+  if (qr.maxUses !== null && qr.usedCount >= qr.maxUses) {
+    return { valid: false, reason: "USED_UP" };
+  }
+  return { valid: true };
+}
+
 export function formatCents(cents: number): string {
   return `$${(cents / 100).toFixed(2)}`;
 }

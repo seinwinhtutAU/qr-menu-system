@@ -43,12 +43,6 @@ export default function LoginPage() {
     }
   }
 
-  function fillDemo(user: string, pass: string) {
-    setUsername(user);
-    setPassword(pass);
-    setError("");
-  }
-
   return (
     <main className="flex min-h-screen flex-col items-center justify-center bg-[#FAFBF9] px-4 py-12">
       <div className="w-full max-w-md">
@@ -121,36 +115,12 @@ export default function LoginPage() {
             <button
               type="submit"
               disabled={isLoading}
-              className="flex w-full items-center justify-center gap-2 rounded-xl bg-[#163A2B] px-4 py-3 text-sm font-medium text-white transition hover:bg-[#1E4D39] disabled:opacity-60"
+              className="flex w-full cursor-pointer items-center justify-center gap-2 rounded-xl bg-[#163A2B] px-4 py-3 text-sm font-medium text-white transition hover:bg-[#1E4D39] disabled:opacity-60"
             >
               <Lock className="h-4 w-4" />
               <span>{isLoading ? "Signing in..." : "Sign In"}</span>
             </button>
           </form>
-
-          <div className="mt-6 border-t border-[#E7ECE9] pt-5">
-            <p className="mb-2.5 text-xs font-medium text-[#5A6560]">
-              Quick fill demo credentials:
-            </p>
-            <div className="grid grid-cols-2 gap-2.5">
-              <button
-                type="button"
-                onClick={() => fillDemo("staff", "staff123")}
-                className="rounded-xl border border-[#E7ECE9] bg-[#FAFBF9] px-3 py-2 text-left text-xs transition hover:border-[#163A2B]"
-              >
-                <span className="block font-semibold text-[#1D2422]">Staff</span>
-                <span className="text-[#5A6560]">staff / staff123</span>
-              </button>
-              <button
-                type="button"
-                onClick={() => fillDemo("owner", "owner123")}
-                className="rounded-xl border border-[#E7ECE9] bg-[#FAFBF9] px-3 py-2 text-left text-xs transition hover:border-[#163A2B]"
-              >
-                <span className="block font-semibold text-[#1D2422]">Owner</span>
-                <span className="text-[#5A6560]">owner / owner123</span>
-              </button>
-            </div>
-          </div>
         </div>
       </div>
     </main>

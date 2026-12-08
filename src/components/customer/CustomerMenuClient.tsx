@@ -1,7 +1,6 @@
 "use client";
 
 import { useState, useEffect, useCallback, useMemo, useRef } from "react";
-import Link from "next/link";
 import {
   Search,
   ShoppingBag,
@@ -16,7 +15,6 @@ import {
   Sparkles,
   Store,
   Truck,
-  ArrowLeft,
   Phone,
   MapPin,
   User as UserIcon,
@@ -50,10 +48,9 @@ interface CategoryData {
 }
 
 interface TableData {
-  id: string;
-  code: string;
   name: string;
   seats: number;
+  qrToken: string;
 }
 
 interface CartEntry {
@@ -66,11 +63,8 @@ interface OrderRecord {
   id: string;
   orderNumber: string;
   orderType: string;
-  customerName: string;
-  customerPhone: string;
-  deliveryAddress: string;
-  pickupTime: string;
-  deliveryFeeCents: number;
+  pickupTime?: string;
+  deliveryFeeCents?: number;
   status: string;
   notes: string;
   subtotalCents: number;
@@ -133,10 +127,14 @@ interface FieldErrors {
 export function CustomerMenuClient({
   mode = "DINE_IN",
   table,
+  onlineQrToken = "",
+  onlineLabel = "",
   initialCategories,
 }: {
   mode?: "DINE_IN" | "ONLINE";
   table?: TableData;
+  onlineQrToken?: string;
+  onlineLabel?: string;
   initialCategories: CategoryData[];
 }) {
   const isOnline = mode === "ONLINE" || !table;
@@ -199,7 +197,7 @@ export function CustomerMenuClient({
 
       if (!table) return;
       const res = await fetch(
-        `/api/orders?tableCode=${encodeURIComponent(table.code)}`,
+        `/api/orders?tableToken=${encodeURIComponent(table.qrToken)}`,
         { cache: "no-store" }
       );
       if (res.ok) {
@@ -375,6 +373,7 @@ export function CustomerMenuClient({
       const payload = isOnline
         ? {
             orderType: onlineFulfillment,
+            onlineQrToken,
             customerName: customerName.trim(),
             customerPhone: customerPhone.trim(),
             deliveryAddress:
@@ -389,7 +388,7 @@ export function CustomerMenuClient({
           }
         : {
             orderType: "DINE_IN",
-            tableCode: table?.code,
+            tableToken: table?.qrToken,
             notes: orderNotes,
             items: cartEntries.map((entry) => ({
               menuItemId: entry.item.id,
@@ -453,25 +452,23 @@ export function CustomerMenuClient({
         <div className="mx-auto flex max-w-2xl items-center justify-between px-4 py-3.5">
           <div>
             <div className="flex items-center gap-2">
-              {isOnline && (
-                <Link
-                  href="/"
-                  aria-label="Back to home"
-                  className="inline-flex h-9 w-9 items-center justify-center rounded-xl border border-[#E7ECE9] bg-[#FAFBF9] text-[#5A6560] transition hover:border-[#163A2B] hover:text-[#163A2B]"
-                >
-                  <ArrowLeft className="h-4 w-4" />
-                </Link>
-              )}
               <span className="font-display text-xl font-semibold text-[#1D2422]">
                 {isOnline ? "Order Online" : "Menu"}
               </span>
               {isOnline ? (
-                <span className="rounded-full bg-[#EEF4F0] px-2.5 py-0.5 text-xs font-semibold text-[#163A2B]">
-                  {onlineFulfillment === "PICKUP" ? "Pickup" : "Delivery"}
-                </span>
+                <>
+                  <span className="rounded-full bg-[#EEF4F0] px-2.5 py-0.5 text-xs font-semibold text-[#163A2B]">
+                    {onlineFulfillment === "PICKUP" ? "Pickup" : "Delivery"}
+                  </span>
+                  {onlineLabel && (
+                    <span className="rounded-full bg-amber-50 px-2.5 py-0.5 text-[11px] font-semibold text-[#B87D2B]">
+                      {onlineLabel}
+                    </span>
+                  )}
+                </>
               ) : (
                 <span className="rounded-full bg-[#EEF4F0] px-2.5 py-0.5 text-xs font-semibold text-[#163A2B]">
-                  {table?.name} · {table?.code}
+                  {table?.name}
                 </span>
               )}
             </div>
@@ -1131,10 +1128,9 @@ export function CustomerMenuClient({
                         </span>
                       </div>
 
-                      {order.orderType === "DELIVERY" && order.deliveryAddress && (
-                        <p className="mt-2 flex items-start gap-1.5 text-xs text-[#5A6560]">
-                          <MapPin className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[#163A2B]" />
-                          <span>{order.deliveryAddress}</span>
+                      {order.orderType === "PICKUP" && order.pickupTime && (
+                        <p className="mt-2 text-xs text-[#5A6560]">
+                          Pickup window: {order.pickupTime}
                         </p>
                       )}
 

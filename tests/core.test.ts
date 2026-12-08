@@ -9,7 +9,9 @@ import {
   generateTrackingToken,
   getOrderTypeLabel,
   getOrderStatusLabel,
+  isOnlineQrValid,
 } from "../src/lib/format";
+import { generateOpaqueToken } from "../src/lib/tokens";
 import { signSessionToken, verifySessionToken } from "../src/lib/auth";
 
 describe("QR Menu Core Helpers", () => {
@@ -67,6 +69,33 @@ describe("QR Menu Core Helpers", () => {
     assert.equal(getOrderStatusLabel("SERVED", "DINE_IN"), "Served");
     assert.equal(getOrderStatusLabel("SERVED", "PICKUP"), "Ready for Pickup");
     assert.equal(getOrderStatusLabel("SERVED", "DELIVERY"), "Out for Delivery");
+  });
+
+  it("generates opaque tokens and validates expiring/limited online QR codes", () => {
+    const tok1 = generateOpaqueToken();
+    const tok2 = generateOpaqueToken();
+    assert.ok(tok1.length >= 16);
+    assert.notEqual(tok1, tok2);
+
+    const future = new Date(Date.now() + 60_000);
+    const past = new Date(Date.now() - 60_000);
+
+    assert.deepEqual(
+      isOnlineQrValid({ isActive: true, expiresAt: future, maxUses: 1, usedCount: 0 }),
+      { valid: true }
+    );
+    assert.deepEqual(
+      isOnlineQrValid({ isActive: false, expiresAt: future, maxUses: 1, usedCount: 0 }),
+      { valid: false, reason: "INACTIVE" }
+    );
+    assert.deepEqual(
+      isOnlineQrValid({ isActive: true, expiresAt: past, maxUses: 1, usedCount: 0 }),
+      { valid: false, reason: "EXPIRED" }
+    );
+    assert.deepEqual(
+      isOnlineQrValid({ isActive: true, expiresAt: future, maxUses: 1, usedCount: 1 }),
+      { valid: false, reason: "USED_UP" }
+    );
   });
 
   it("signs and verifies HMAC session tokens", () => {

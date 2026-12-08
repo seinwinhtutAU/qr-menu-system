@@ -20,12 +20,14 @@ model User {
 }
 
 model RestaurantTable {
-  id        String   @id @default(cuid())
-  code      String   @unique // e.g., "T1", "T2"
-  name      String   // e.g., "Table 1", "Patio 2"
-  seats     Int      @default(4)
-  isActive  Boolean  @default(true)
-  createdAt DateTime @default(now())
+  id              String   @id @default(cuid())
+  code            String   @unique // Internal label, e.g., "T1", "T2"
+  name            String   // e.g., "Table 1", "Patio 2"
+  seats           Int      @default(4)
+  isActive        Boolean  @default(true)
+  qrToken         String?  @unique // Permanent opaque token for /t/[qrToken]
+  activeSessionId String?  // Rotated on checkout/clear so next guests cannot see prior orders
+  createdAt       DateTime @default(now())
 
   orders   Order[]
   receipts Receipt[]
@@ -60,11 +62,14 @@ model Order {
   orderType        String           @default("DINE_IN") // DINE_IN | PICKUP | DELIVERY
   tableId          String?
   table            RestaurantTable? @relation(fields: [tableId], references: [id])
+  tableSessionId   String?
+  onlineQrId       String?
   customerName     String           @default("")
   customerPhone    String           @default("")
   deliveryAddress  String           @default("")
   pickupTime       String           @default("")
   deliveryFeeCents Int              @default(0)
+  qrSource         String           @default("")
   trackingToken    String?          @unique
   status           String           @default("PENDING") // PENDING | ACCEPTED | PREPARING | SERVED | PAID | CANCELLED
   notes            String           @default("")
@@ -100,6 +105,7 @@ model Receipt {
   table         RestaurantTable? @relation(fields: [tableId], references: [id])
   customerName  String           @default("")
   customerPhone String           @default("")
+  qrSource      String           @default("")
   issuedById    String
   issuedBy      User             @relation("IssuedBy", fields: [issuedById], references: [id])
   paymentMethod String           // "CASH" | "CARD" | "QR_PAY"
@@ -108,4 +114,17 @@ model Receipt {
   totalCents    Int
   issuedAt      DateTime         @default(now())
   orders        Order[]
+}
+
+model OnlineQrCode {
+  id        String    @id @default(cuid())
+  code      String    @unique
+  token     String?   @unique // Opaque token for /o/[token]
+  label     String
+  note      String    @default("")
+  isActive  Boolean   @default(true)
+  expiresAt DateTime?
+  maxUses   Int?
+  usedCount Int       @default(0)
+  createdAt DateTime  @default(now())
 }
