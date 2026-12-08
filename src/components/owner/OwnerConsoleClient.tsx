@@ -85,6 +85,7 @@ export function OwnerConsoleClient({ user }: { user: OwnerUser }) {
     seats: "4",
   });
   const [tableError, setTableError] = useState("");
+  const [copiedOnlineLink, setCopiedOnlineLink] = useState(false);
 
   const fetchAll = useCallback(async () => {
     const [menuRes, tablesRes, receiptsRes, ordersRes] = await Promise.all([
@@ -537,7 +538,67 @@ export function OwnerConsoleClient({ user }: { user: OwnerUser }) {
             </section>
           </div>
         ) : (
-          <div>
+          <div className="space-y-6">
+            {/* Online Ordering Storefront Card */}
+            <div className="flex flex-col justify-between gap-5 rounded-2xl border border-[#E7ECE9] bg-white p-5 sm:flex-row sm:items-center">
+              <div className="flex items-center gap-4">
+                <img
+                  src="/api/online/qr?format=svg"
+                  alt="QR code for Online Ordering"
+                  className="h-24 w-24 shrink-0 rounded-xl border border-[#E7ECE9] bg-[#FAFBF9] p-1.5"
+                />
+                <div>
+                  <span className="rounded-full bg-[#EEF4F0] px-2.5 py-0.5 text-[11px] font-semibold text-[#163A2B]">
+                    Online Storefront · Pickup &amp; Delivery
+                  </span>
+                  <h2 className="font-display mt-1.5 text-xl font-semibold text-[#1D2422]">
+                    Online Ordering Link &amp; QR
+                  </h2>
+                  <p className="mt-0.5 text-xs text-[#5A6560]">
+                    Share <code className="text-[#163A2B]">/order</code> on social media, flyers, or storefront windows for takeout &amp; delivery.
+                  </p>
+                </div>
+              </div>
+
+              <div className="flex flex-wrap items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => {
+                    const url = `${window.location.origin}/order`;
+                    navigator.clipboard?.writeText(url);
+                    setCopiedOnlineLink(true);
+                    setTimeout(() => setCopiedOnlineLink(false), 2000);
+                  }}
+                  className="inline-flex cursor-pointer items-center gap-1.5 rounded-xl border border-[#E7ECE9] bg-[#FAFBF9] px-3.5 py-2 text-xs font-semibold text-[#1D2422] hover:border-[#163A2B]"
+                >
+                  {copiedOnlineLink ? (
+                    <>
+                      <Check className="h-3.5 w-3.5 text-emerald-700" />
+                      <span>Copied</span>
+                    </>
+                  ) : (
+                    <span>Copy Link</span>
+                  )}
+                </button>
+                <a
+                  href="/api/online/qr?format=png"
+                  download="online-ordering-qr.png"
+                  className="inline-flex items-center gap-1.5 rounded-xl border border-[#E7ECE9] bg-white px-3.5 py-2 text-xs font-semibold text-[#1D2422] hover:border-[#163A2B]"
+                >
+                  <Download className="h-3.5 w-3.5" />
+                  <span>Download QR</span>
+                </a>
+                <Link
+                  href="/order"
+                  target="_blank"
+                  className="inline-flex items-center gap-1.5 rounded-xl bg-[#163A2B] px-3.5 py-2 text-xs font-semibold text-white hover:bg-[#1E4D39]"
+                >
+                  <ExternalLink className="h-3.5 w-3.5" />
+                  <span>Open /order</span>
+                </Link>
+              </div>
+            </div>
+
             <div className="mb-5 flex items-center justify-between">
               <div>
                 <h2 className="font-display text-2xl font-semibold text-[#1D2422]">

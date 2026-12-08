@@ -35,15 +35,15 @@ export async function POST(req: NextRequest) {
 
   try {
     const body = await req.json();
-    const tableId = String(body.tableId ?? "").trim();
+    const tableId = body.tableId ? String(body.tableId).trim() : "";
     const paymentMethod = String(body.paymentMethod ?? "CASH").trim().toUpperCase();
     const orderIds = Array.isArray(body.orderIds)
-      ? body.orderIds.map((id: unknown) => String(id))
+      ? body.orderIds.map((id: unknown) => String(id)).filter(Boolean)
       : undefined;
 
-    if (!tableId) {
+    if (!tableId && (!orderIds || orderIds.length === 0)) {
       return NextResponse.json(
-        { error: "tableId is required" },
+        { error: "tableId or orderIds is required" },
         { status: 400 }
       );
     }
@@ -58,7 +58,7 @@ export async function POST(req: NextRequest) {
     const receipt = await prisma.$transaction(async (tx) => {
       const targetOrders = await tx.order.findMany({
         where: {
-          tableId,
+          ...(tableId ? { tableId } : {}),
           receiptId: null,
           status: { in: ["PENDING", "ACCEPTED", "PREPARING", "SERVED"] },
           ...(orderIds && orderIds.length > 0 ? { id: { in: orderIds } } : {}),
@@ -73,12 +73,20 @@ export async function POST(req: NextRequest) {
         (sum, order) => sum + order.subtotalCents,
         0
       );
-      const totals = calculateTotals(subtotalCents);
+      const deliveryFeeCents = targetOrders.reduce(
+        (sum, order) => sum + order.deliveryFeeCents,
+        0
+      );
+      const totals = calculateTotals(subtotalCents, deliveryFeeCents);
+      const primaryOrder = targetOrders[0];
 
       const createdReceipt = await tx.receipt.create({
         data: {
           receiptNumber: generateReceiptNumber(),
-          tableId,
+          orderType: primaryOrder.orderType,
+          tableId: tableId || primaryOrder.tableId || null,
+          customerName: primaryOrder.customerName,
+          customerPhone: primaryOrder.customerPhone,
           issuedById: auth.session.userId,
           paymentMethod,
           subtotalCents: totals.subtotalCents,

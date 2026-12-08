@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { QrCode, ClipboardList, Store, ArrowRight } from "lucide-react";
+import { QrCode, ClipboardList, Store, ArrowRight, ShoppingBag } from "lucide-react";
 import { prisma } from "@/lib/db";
 
 export const dynamic = "force-dynamic";
@@ -73,13 +73,25 @@ export default async function HomePage() {
                 </div>
               </div>
             </div>
-            <Link
-              href="/menu/T1"
-              className="mt-6 inline-flex items-center justify-between rounded-xl border border-[#E7ECE9] px-4 py-2.5 text-sm font-medium text-[#1D2422] transition hover:border-[#163A2B] hover:text-[#163A2B]"
-            >
-              <span>Open Table 1 Menu</span>
-              <ArrowRight className="h-4 w-4" />
-            </Link>
+            <div className="mt-6 flex flex-col gap-2.5">
+              <Link
+                href="/order"
+                className="inline-flex items-center justify-between rounded-xl bg-[#163A2B] px-4 py-2.5 text-sm font-medium text-white transition hover:bg-[#1E4D39]"
+              >
+                <span className="inline-flex items-center gap-2">
+                  <ShoppingBag className="h-4 w-4" />
+                  <span>Order Online (Pickup / Delivery)</span>
+                </span>
+                <ArrowRight className="h-4 w-4" />
+              </Link>
+              <Link
+                href="/menu/T1"
+                className="inline-flex items-center justify-between rounded-xl border border-[#E7ECE9] px-4 py-2.5 text-sm font-medium text-[#1D2422] transition hover:border-[#163A2B] hover:text-[#163A2B]"
+              >
+                <span>Open Table 1 Menu</span>
+                <ArrowRight className="h-4 w-4" />
+              </Link>
+            </div>
           </div>
 
           {/* Staff Card */}

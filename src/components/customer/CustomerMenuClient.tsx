@@ -1,6 +1,7 @@
 "use client";
 
-import { useState, useEffect, useCallback, useMemo } from "react";
+import { useState, useEffect, useCallback, useMemo, useRef } from "react";
+import Link from "next/link";
 import {
   Search,
   ShoppingBag,
@@ -13,8 +14,23 @@ import {
   Utensils,
   Receipt,
   Sparkles,
+  Store,
+  Truck,
+  ArrowLeft,
+  Phone,
+  MapPin,
+  User as UserIcon,
+  AlertCircle,
 } from "lucide-react";
-import { formatCents, calculateTotals } from "@/lib/format";
+import {
+  formatCents,
+  calculateTotals,
+  DEFAULT_DELIVERY_FEE_CENTS,
+  getOrderStatusLabel,
+  getOrderTypeLabel,
+} from "@/lib/format";
+
+const ONLINE_TOKENS_STORAGE_KEY = "qr_menu_online_tokens";
 
 interface MenuItemData {
   id: string;
@@ -49,6 +65,12 @@ interface CartEntry {
 interface OrderRecord {
   id: string;
   orderNumber: string;
+  orderType: string;
+  customerName: string;
+  customerPhone: string;
+  deliveryAddress: string;
+  pickupTime: string;
+  deliveryFeeCents: number;
   status: string;
   notes: string;
   subtotalCents: number;
@@ -66,47 +88,68 @@ interface OrderRecord {
 
 const STATUS_META: Record<
   string,
-  { label: string; badgeClass: string; icon: typeof Clock }
+  { badgeClass: string; icon: typeof Clock; stepIndex: number }
 > = {
   PENDING: {
-    label: "Pending",
     badgeClass: "bg-amber-50 text-[#B87D2B] border-amber-200",
     icon: Clock,
+    stepIndex: 0,
   },
   ACCEPTED: {
-    label: "Accepted",
     badgeClass: "bg-sky-50 text-sky-700 border-sky-200",
     icon: CheckCircle2,
+    stepIndex: 1,
   },
   PREPARING: {
-    label: "Preparing",
     badgeClass: "bg-indigo-50 text-indigo-700 border-indigo-200",
     icon: ChefHat,
+    stepIndex: 2,
   },
   SERVED: {
-    label: "Served",
     badgeClass: "bg-emerald-50 text-emerald-700 border-emerald-200",
     icon: Utensils,
+    stepIndex: 3,
   },
   PAID: {
-    label: "Paid",
     badgeClass: "bg-stone-100 text-stone-700 border-stone-200",
     icon: Receipt,
+    stepIndex: 4,
   },
   CANCELLED: {
-    label: "Cancelled",
     badgeClass: "bg-red-50 text-red-700 border-red-200",
     icon: X,
+    stepIndex: -1,
   },
 };
 
+type OnlineFulfillment = "PICKUP" | "DELIVERY";
+
+interface FieldErrors {
+  customerName?: string;
+  customerPhone?: string;
+  deliveryAddress?: string;
+}
+
 export function CustomerMenuClient({
+  mode = "DINE_IN",
   table,
   initialCategories,
 }: {
-  table: TableData;
+  mode?: "DINE_IN" | "ONLINE";
+  table?: TableData;
   initialCategories: CategoryData[];
 }) {
+  const isOnline = mode === "ONLINE" || !table;
+  const [onlineFulfillment, setOnlineFulfillment] =
+    useState<OnlineFulfillment>("PICKUP");
+  const [customerName, setCustomerName] = useState("");
+  const [customerPhone, setCustomerPhone] = useState("");
+  const [deliveryAddress, setDeliveryAddress] = useState("");
+  const [pickupTime, setPickupTime] = useState("ASAP (15-20 mins)");
+  const [fieldErrors, setFieldErrors] = useState<FieldErrors>({});
+  const [onlineTokens, setOnlineTokens] = useState<string[]>([]);
+  const errorSummaryRef = useRef<HTMLDivElement>(null);
+
   const [categories, setCategories] = useState<CategoryData[]>(initialCategories);
   const [activeCategoryId, setActiveCategoryId] = useState<string>(
     initialCategories[0]?.id ?? "ALL"
@@ -121,8 +164,40 @@ export function CustomerMenuClient({
   const [justPlacedOrderNumber, setJustPlacedOrderNumber] = useState("");
   const [orders, setOrders] = useState<OrderRecord[]>([]);
 
+  useEffect(() => {
+    if (!isOnline) return;
+    try {
+      const raw = window.localStorage.getItem(ONLINE_TOKENS_STORAGE_KEY);
+      if (raw) {
+        const parsed = JSON.parse(raw);
+        if (Array.isArray(parsed)) {
+          setOnlineTokens(parsed.filter((t): t is string => typeof t === "string"));
+        }
+      }
+    } catch {
+      // Ignore storage errors
+    }
+  }, [isOnline]);
+
   const fetchOrders = useCallback(async () => {
     try {
+      if (isOnline) {
+        if (onlineTokens.length === 0) {
+          setOrders([]);
+          return;
+        }
+        const res = await fetch(
+          `/api/orders?tokens=${encodeURIComponent(onlineTokens.join(","))}`,
+          { cache: "no-store" }
+        );
+        if (res.ok) {
+          const data = await res.json();
+          setOrders(data.orders ?? []);
+        }
+        return;
+      }
+
+      if (!table) return;
       const res = await fetch(
         `/api/orders?tableCode=${encodeURIComponent(table.code)}`,
         { cache: "no-store" }
@@ -134,7 +209,7 @@ export function CustomerMenuClient({
     } catch {
       // Ignore transient network errors during polling
     }
-  }, [table.code]);
+  }, [isOnline, onlineTokens, table]);
 
   const refreshMenu = useCallback(async () => {
     try {
@@ -212,7 +287,54 @@ export function CustomerMenuClient({
       ),
     [cartEntries]
   );
-  const totals = useMemo(() => calculateTotals(subtotalCents), [subtotalCents]);
+  const deliveryFeeCents =
+    isOnline && onlineFulfillment === "DELIVERY" ? DEFAULT_DELIVERY_FEE_CENTS : 0;
+  const totals = useMemo(
+    () => calculateTotals(subtotalCents, deliveryFeeCents),
+    [subtotalCents, deliveryFeeCents]
+  );
+
+  function validateField(
+    field: keyof FieldErrors,
+    value: string,
+    fulfillment = onlineFulfillment
+  ): string | undefined {
+    const trimmed = value.trim();
+    if (field === "customerName") {
+      if (!trimmed) return "Please enter your name";
+    }
+    if (field === "customerPhone") {
+      if (!trimmed) return "Please enter your phone number";
+      if (trimmed.replace(/\D/g, "").length < 6) {
+        return "Please enter a valid phone number (at least 6 digits)";
+      }
+    }
+    if (field === "deliveryAddress" && fulfillment === "DELIVERY") {
+      if (!trimmed) return "Please enter your delivery address";
+    }
+    return undefined;
+  }
+
+  function handleFieldBlur(field: keyof FieldErrors, value: string) {
+    const msg = validateField(field, value);
+    setFieldErrors((prev) => ({ ...prev, [field]: msg }));
+  }
+
+  function validateOnlineForm(): boolean {
+    if (!isOnline) return true;
+    const nextErrors: FieldErrors = {
+      customerName: validateField("customerName", customerName),
+      customerPhone: validateField("customerPhone", customerPhone),
+      deliveryAddress: validateField("deliveryAddress", deliveryAddress),
+    };
+    setFieldErrors(nextErrors);
+    const hasErrors = Object.values(nextErrors).some(Boolean);
+    if (hasErrors) {
+      setTimeout(() => errorSummaryRef.current?.focus(), 0);
+      return false;
+    }
+    return true;
+  }
 
   const activeOrderCount = useMemo(
     () =>
@@ -244,36 +366,78 @@ export function CustomerMenuClient({
 
   async function handlePlaceOrder() {
     if (cartEntries.length === 0) return;
+    if (!validateOnlineForm()) return;
+
     setIsSubmitting(true);
     setSubmitError("");
 
     try {
+      const payload = isOnline
+        ? {
+            orderType: onlineFulfillment,
+            customerName: customerName.trim(),
+            customerPhone: customerPhone.trim(),
+            deliveryAddress:
+              onlineFulfillment === "DELIVERY" ? deliveryAddress.trim() : "",
+            pickupTime: onlineFulfillment === "PICKUP" ? pickupTime : "",
+            notes: orderNotes,
+            items: cartEntries.map((entry) => ({
+              menuItemId: entry.item.id,
+              quantity: entry.quantity,
+              notes: entry.notes,
+            })),
+          }
+        : {
+            orderType: "DINE_IN",
+            tableCode: table?.code,
+            notes: orderNotes,
+            items: cartEntries.map((entry) => ({
+              menuItemId: entry.item.id,
+              quantity: entry.quantity,
+              notes: entry.notes,
+            })),
+          };
+
       const res = await fetch("/api/orders", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          tableCode: table.code,
-          notes: orderNotes,
-          items: cartEntries.map((entry) => ({
-            menuItemId: entry.item.id,
-            quantity: entry.quantity,
-            notes: entry.notes,
-          })),
-        }),
+        body: JSON.stringify(payload),
       });
 
       const data = await res.json();
       if (!res.ok) {
         setSubmitError(data.error || "Could not place order");
+        setTimeout(() => errorSummaryRef.current?.focus(), 0);
         setIsSubmitting(false);
         return;
       }
 
+      if (isOnline && data.order?.trackingToken) {
+        const nextTokens = [
+          data.order.trackingToken as string,
+          ...onlineTokens.filter((t) => t !== data.order.trackingToken),
+        ].slice(0, 15);
+        setOnlineTokens(nextTokens);
+        try {
+          window.localStorage.setItem(
+            ONLINE_TOKENS_STORAGE_KEY,
+            JSON.stringify(nextTokens)
+          );
+        } catch {
+          // Ignore storage errors
+        }
+      }
+
       setCart({});
       setOrderNotes("");
+      setFieldErrors({});
       setIsCartOpen(false);
       setJustPlacedOrderNumber(data.order.orderNumber);
-      await fetchOrders();
+      if (!isOnline) {
+        await fetchOrders();
+      } else {
+        setOrders((prev) => [data.order, ...prev]);
+      }
       setIsOrdersOpen(true);
     } catch {
       setSubmitError("Network error while placing order");
@@ -289,22 +453,41 @@ export function CustomerMenuClient({
         <div className="mx-auto flex max-w-2xl items-center justify-between px-4 py-3.5">
           <div>
             <div className="flex items-center gap-2">
+              {isOnline && (
+                <Link
+                  href="/"
+                  aria-label="Back to home"
+                  className="inline-flex h-9 w-9 items-center justify-center rounded-xl border border-[#E7ECE9] bg-[#FAFBF9] text-[#5A6560] transition hover:border-[#163A2B] hover:text-[#163A2B]"
+                >
+                  <ArrowLeft className="h-4 w-4" />
+                </Link>
+              )}
               <span className="font-display text-xl font-semibold text-[#1D2422]">
-                Menu
+                {isOnline ? "Order Online" : "Menu"}
               </span>
-              <span className="rounded-full bg-[#EEF4F0] px-2.5 py-0.5 text-xs font-semibold text-[#163A2B]">
-                {table.name} · {table.code}
-              </span>
+              {isOnline ? (
+                <span className="rounded-full bg-[#EEF4F0] px-2.5 py-0.5 text-xs font-semibold text-[#163A2B]">
+                  {onlineFulfillment === "PICKUP" ? "Pickup" : "Delivery"}
+                </span>
+              ) : (
+                <span className="rounded-full bg-[#EEF4F0] px-2.5 py-0.5 text-xs font-semibold text-[#163A2B]">
+                  {table?.name} · {table?.code}
+                </span>
+              )}
             </div>
-            <p className="text-xs text-[#5A6560]">
-              Browse menu &amp; order directly to your table
+            <p className="mt-0.5 text-xs text-[#5A6560]">
+              {isOnline
+                ? onlineFulfillment === "PICKUP"
+                  ? "Order ahead & skip the wait · Ready in ~15-20 mins"
+                  : "Freshly prepared & delivered to your door · ~30-40 mins"
+                : "Browse menu & order directly to your table"}
             </p>
           </div>
 
           <button
             type="button"
             onClick={() => setIsOrdersOpen(true)}
-            className="relative inline-flex items-center gap-1.5 rounded-xl border border-[#E7ECE9] bg-[#FAFBF9] px-3 py-2 text-xs font-semibold text-[#1D2422] transition hover:border-[#163A2B]"
+            className="relative inline-flex min-h-[44px] cursor-pointer items-center gap-1.5 rounded-xl border border-[#E7ECE9] bg-[#FAFBF9] px-3.5 py-2 text-xs font-semibold text-[#1D2422] transition hover:border-[#163A2B] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#163A2B]"
           >
             <Clock className="h-4 w-4 text-[#163A2B]" />
             <span>My Orders</span>
@@ -315,6 +498,42 @@ export function CustomerMenuClient({
             )}
           </button>
         </div>
+
+        {/* Online Fulfillment Mode Switcher */}
+        {isOnline && (
+          <div className="mx-auto max-w-2xl px-4 pb-3">
+            <div
+              role="group"
+              aria-label="Order fulfillment method"
+              className="grid grid-cols-2 gap-2 rounded-2xl border border-[#E7ECE9] bg-[#FAFBF9] p-1"
+            >
+              <button
+                type="button"
+                onClick={() => setOnlineFulfillment("PICKUP")}
+                className={`inline-flex min-h-[44px] cursor-pointer items-center justify-center gap-2 rounded-xl px-3 py-2 text-xs font-semibold transition focus-visible:outline-2 focus-visible:outline-[#163A2B] ${
+                  onlineFulfillment === "PICKUP"
+                    ? "bg-[#163A2B] text-white shadow-sm"
+                    : "text-[#5A6560] hover:text-[#1D2422]"
+                }`}
+              >
+                <Store className="h-4 w-4" />
+                <span>Self Pickup</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => setOnlineFulfillment("DELIVERY")}
+                className={`inline-flex min-h-[44px] cursor-pointer items-center justify-center gap-2 rounded-xl px-3 py-2 text-xs font-semibold transition focus-visible:outline-2 focus-visible:outline-[#163A2B] ${
+                  onlineFulfillment === "DELIVERY"
+                    ? "bg-[#163A2B] text-white shadow-sm"
+                    : "text-[#5A6560] hover:text-[#1D2422]"
+                }`}
+              >
+                <Truck className="h-4 w-4" />
+                <span>Delivery (Free)</span>
+              </button>
+            </div>
+          </div>
+        )}
 
         {/* Search & Category Tabs */}
         <div className="mx-auto max-w-2xl space-y-2.5 px-4 pb-3">
@@ -511,19 +730,96 @@ export function CustomerMenuClient({
               <div className="flex items-center gap-2">
                 <ShoppingBag className="h-5 w-5 text-[#163A2B]" />
                 <h2 className="font-display text-xl font-semibold text-[#1D2422]">
-                  Your Order · {table.name}
+                  {isOnline
+                    ? `Your ${onlineFulfillment === "PICKUP" ? "Pickup" : "Delivery"} Order`
+                    : `Your Order · ${table?.name}`}
                 </h2>
               </div>
               <button
                 type="button"
+                aria-label="Close cart"
                 onClick={() => setIsCartOpen(false)}
-                className="rounded-lg p-1.5 text-[#5A6560] hover:bg-[#FAFBF9]"
+                className="inline-flex min-h-[44px] min-w-[44px] cursor-pointer items-center justify-center rounded-lg p-1.5 text-[#5A6560] hover:bg-[#FAFBF9]"
               >
                 <X className="h-5 w-5" />
               </button>
             </div>
 
             <div className="space-y-4">
+              {isOnline && (
+                <div className="grid grid-cols-2 gap-2 rounded-xl border border-[#E7ECE9] bg-[#FAFBF9] p-1">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setOnlineFulfillment("PICKUP");
+                      setFieldErrors((prev) => ({
+                        ...prev,
+                        deliveryAddress: undefined,
+                      }));
+                    }}
+                    className={`inline-flex min-h-[40px] cursor-pointer items-center justify-center gap-1.5 rounded-lg text-xs font-semibold transition ${
+                      onlineFulfillment === "PICKUP"
+                        ? "bg-[#163A2B] text-white"
+                        : "text-[#5A6560] hover:text-[#1D2422]"
+                    }`}
+                  >
+                    <Store className="h-3.5 w-3.5" />
+                    <span>Pickup</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setOnlineFulfillment("DELIVERY")}
+                    className={`inline-flex min-h-[40px] cursor-pointer items-center justify-center gap-1.5 rounded-lg text-xs font-semibold transition ${
+                      onlineFulfillment === "DELIVERY"
+                        ? "bg-[#163A2B] text-white"
+                        : "text-[#5A6560] hover:text-[#1D2422]"
+                    }`}
+                  >
+                    <Truck className="h-3.5 w-3.5" />
+                    <span>Delivery</span>
+                  </button>
+                </div>
+              )}
+
+              {isOnline &&
+                (Object.values(fieldErrors).some(Boolean) || submitError) && (
+                  <div
+                    ref={errorSummaryRef}
+                    role="alert"
+                    tabIndex={-1}
+                    className="rounded-xl border border-red-200 bg-red-50 p-3 text-xs text-red-800 outline-none"
+                  >
+                    <div className="flex items-center gap-1.5 font-semibold">
+                      <AlertCircle className="h-4 w-4 shrink-0" />
+                      <span>Please check the following before placing your order:</span>
+                    </div>
+                    <ul className="mt-1.5 list-disc space-y-0.5 pl-5">
+                      {fieldErrors.customerName && (
+                        <li>
+                          <a href="#online-customer-name" className="underline">
+                            {fieldErrors.customerName}
+                          </a>
+                        </li>
+                      )}
+                      {fieldErrors.customerPhone && (
+                        <li>
+                          <a href="#online-customer-phone" className="underline">
+                            {fieldErrors.customerPhone}
+                          </a>
+                        </li>
+                      )}
+                      {fieldErrors.deliveryAddress && (
+                        <li>
+                          <a href="#online-delivery-address" className="underline">
+                            {fieldErrors.deliveryAddress}
+                          </a>
+                        </li>
+                      )}
+                      {submitError && <li>{submitError}</li>}
+                    </ul>
+                  </div>
+                )}
+
               {cartEntries.map((entry) => (
                 <div
                   key={entry.item.id}
@@ -541,8 +837,9 @@ export function CustomerMenuClient({
                     <div className="flex items-center gap-2">
                       <button
                         type="button"
+                        aria-label={`Decrease ${entry.item.name}`}
                         onClick={() => decrementCart(entry.item.id)}
-                        className="rounded-lg border border-[#E7ECE9] bg-white p-1.5 text-[#1D2422]"
+                        className="cursor-pointer rounded-lg border border-[#E7ECE9] bg-white p-2 text-[#1D2422]"
                       >
                         <Minus className="h-3.5 w-3.5" />
                       </button>
@@ -551,8 +848,9 @@ export function CustomerMenuClient({
                       </span>
                       <button
                         type="button"
+                        aria-label={`Increase ${entry.item.name}`}
                         onClick={() => addToCart(entry.item)}
-                        className="rounded-lg border border-[#E7ECE9] bg-white p-1.5 text-[#1D2422]"
+                        className="cursor-pointer rounded-lg border border-[#E7ECE9] bg-white p-2 text-[#1D2422]"
                       >
                         <Plus className="h-3.5 w-3.5" />
                       </button>
@@ -567,6 +865,123 @@ export function CustomerMenuClient({
                   />
                 </div>
               ))}
+
+              {isOnline && (
+                <div className="space-y-3 rounded-2xl border border-[#E7ECE9] bg-[#FAFBF9] p-4">
+                  <p className="text-xs font-semibold uppercase tracking-wide text-[#5A6560]">
+                    Contact &amp; {onlineFulfillment === "PICKUP" ? "Pickup" : "Delivery"} Details
+                  </p>
+
+                  <div>
+                    <label
+                      htmlFor="online-customer-name"
+                      className="mb-1 flex items-center gap-1.5 text-xs font-medium text-[#1D2422]"
+                    >
+                      <UserIcon className="h-3.5 w-3.5 text-[#5A6560]" />
+                      <span>Full Name *</span>
+                    </label>
+                    <input
+                      id="online-customer-name"
+                      type="text"
+                      value={customerName}
+                      onChange={(e) => setCustomerName(e.target.value)}
+                      onBlur={(e) => handleFieldBlur("customerName", e.target.value)}
+                      placeholder="e.g., Alex Chen"
+                      className={`w-full rounded-xl border bg-white px-3 py-2.5 text-sm text-[#1D2422] outline-none transition ${
+                        fieldErrors.customerName
+                          ? "border-red-400 focus:border-red-500"
+                          : "border-[#E7ECE9] focus:border-[#163A2B]"
+                      }`}
+                    />
+                    {fieldErrors.customerName && (
+                      <p className="mt-1 text-xs text-red-600">
+                        {fieldErrors.customerName}
+                      </p>
+                    )}
+                  </div>
+
+                  <div>
+                    <label
+                      htmlFor="online-customer-phone"
+                      className="mb-1 flex items-center gap-1.5 text-xs font-medium text-[#1D2422]"
+                    >
+                      <Phone className="h-3.5 w-3.5 text-[#5A6560]" />
+                      <span>Phone Number *</span>
+                    </label>
+                    <input
+                      id="online-customer-phone"
+                      type="tel"
+                      value={customerPhone}
+                      onChange={(e) => setCustomerPhone(e.target.value)}
+                      onBlur={(e) => handleFieldBlur("customerPhone", e.target.value)}
+                      placeholder="e.g., (555) 234-5678"
+                      className={`w-full rounded-xl border bg-white px-3 py-2.5 text-sm text-[#1D2422] outline-none transition ${
+                        fieldErrors.customerPhone
+                          ? "border-red-400 focus:border-red-500"
+                          : "border-[#E7ECE9] focus:border-[#163A2B]"
+                      }`}
+                    />
+                    {fieldErrors.customerPhone && (
+                      <p className="mt-1 text-xs text-red-600">
+                        {fieldErrors.customerPhone}
+                      </p>
+                    )}
+                  </div>
+
+                  {onlineFulfillment === "PICKUP" ? (
+                    <div>
+                      <label
+                        htmlFor="online-pickup-time"
+                        className="mb-1 flex items-center gap-1.5 text-xs font-medium text-[#1D2422]"
+                      >
+                        <Clock className="h-3.5 w-3.5 text-[#5A6560]" />
+                        <span>Pickup Time</span>
+                      </label>
+                      <select
+                        id="online-pickup-time"
+                        value={pickupTime}
+                        onChange={(e) => setPickupTime(e.target.value)}
+                        className="w-full rounded-xl border border-[#E7ECE9] bg-white px-3 py-2.5 text-sm text-[#1D2422] outline-none focus:border-[#163A2B]"
+                      >
+                        <option value="ASAP (15-20 mins)">ASAP (15-20 mins)</option>
+                        <option value="In 30 mins">In 30 mins</option>
+                        <option value="In 45 mins">In 45 mins</option>
+                        <option value="In 1 hour">In 1 hour</option>
+                      </select>
+                    </div>
+                  ) : (
+                    <div>
+                      <label
+                        htmlFor="online-delivery-address"
+                        className="mb-1 flex items-center gap-1.5 text-xs font-medium text-[#1D2422]"
+                      >
+                        <MapPin className="h-3.5 w-3.5 text-[#5A6560]" />
+                        <span>Delivery Address *</span>
+                      </label>
+                      <textarea
+                        id="online-delivery-address"
+                        rows={2}
+                        value={deliveryAddress}
+                        onChange={(e) => setDeliveryAddress(e.target.value)}
+                        onBlur={(e) =>
+                          handleFieldBlur("deliveryAddress", e.target.value)
+                        }
+                        placeholder="Street address, apartment/suite, and drop-off instructions..."
+                        className={`w-full rounded-xl border bg-white px-3 py-2 text-sm text-[#1D2422] outline-none transition ${
+                          fieldErrors.deliveryAddress
+                            ? "border-red-400 focus:border-red-500"
+                            : "border-[#E7ECE9] focus:border-[#163A2B]"
+                        }`}
+                      />
+                      {fieldErrors.deliveryAddress && (
+                        <p className="mt-1 text-xs text-red-600">
+                          {fieldErrors.deliveryAddress}
+                        </p>
+                      )}
+                    </div>
+                  )}
+                </div>
+              )}
 
               <div>
                 <label className="mb-1 block text-xs font-medium text-[#5A6560]">
@@ -586,19 +1001,35 @@ export function CustomerMenuClient({
                   <span>Subtotal</span>
                   <span className="tabular-nums">{formatCents(totals.subtotalCents)}</span>
                 </div>
+                {isOnline && onlineFulfillment === "DELIVERY" && (
+                  <div className="flex justify-between text-[#5A6560]">
+                    <span>Delivery Fee</span>
+                    <span className="tabular-nums font-medium text-emerald-700">
+                      {totals.deliveryFeeCents === 0
+                        ? "Free ($0.00)"
+                        : formatCents(totals.deliveryFeeCents)}
+                    </span>
+                  </div>
+                )}
                 <div className="flex justify-between text-[#5A6560]">
                   <span>Tax (8%)</span>
                   <span className="tabular-nums">{formatCents(totals.taxCents)}</span>
                 </div>
                 <div className="flex justify-between text-base font-bold text-[#1D2422]">
-                  <span>Total (Pay at Counter)</span>
+                  <span>
+                    {isOnline
+                      ? onlineFulfillment === "PICKUP"
+                        ? "Total (Pay at Pickup)"
+                        : "Total (Pay on Delivery)"
+                      : "Total (Pay at Counter)"}
+                  </span>
                   <span className="tabular-nums text-[#163A2B]">
                     {formatCents(totals.totalCents)}
                   </span>
                 </div>
               </div>
 
-              {submitError && (
+              {!isOnline && submitError && (
                 <div className="rounded-xl border border-red-200 bg-red-50 px-3 py-2 text-xs text-red-700">
                   {submitError}
                 </div>
@@ -608,7 +1039,7 @@ export function CustomerMenuClient({
                 type="button"
                 disabled={isSubmitting}
                 onClick={handlePlaceOrder}
-                className="w-full rounded-xl bg-[#163A2B] py-3.5 text-sm font-semibold text-white transition hover:bg-[#1E4D39] disabled:opacity-60"
+                className="min-h-[48px] w-full cursor-pointer rounded-xl bg-[#163A2B] py-3.5 text-sm font-semibold text-white transition hover:bg-[#1E4D39] disabled:opacity-60"
               >
                 {isSubmitting ? "Sending to Kitchen..." : "Place Order"}
               </button>
@@ -624,7 +1055,7 @@ export function CustomerMenuClient({
             <div className="mb-4 flex items-center justify-between border-b border-[#E7ECE9] pb-3">
               <div>
                 <h2 className="font-display text-xl font-semibold text-[#1D2422]">
-                  Table Orders · {table.name}
+                  {isOnline ? "My Online Orders" : `Table Orders · ${table?.name}`}
                 </h2>
                 <p className="text-xs text-[#5A6560]">
                   Live kitchen status updates automatically
@@ -632,11 +1063,12 @@ export function CustomerMenuClient({
               </div>
               <button
                 type="button"
+                aria-label="Close orders"
                 onClick={() => {
                   setIsOrdersOpen(false);
                   setJustPlacedOrderNumber("");
                 }}
-                className="rounded-lg p-1.5 text-[#5A6560] hover:bg-[#FAFBF9]"
+                className="inline-flex min-h-[44px] min-w-[44px] cursor-pointer items-center justify-center rounded-lg p-1.5 text-[#5A6560] hover:bg-[#FAFBF9]"
               >
                 <X className="h-5 w-5" />
               </button>
@@ -653,13 +1085,19 @@ export function CustomerMenuClient({
 
             {orders.length === 0 ? (
               <div className="py-10 text-center text-sm text-[#5A6560]">
-                No orders placed for this table yet.
+                {isOnline
+                  ? "No online orders placed from this browser yet."
+                  : "No orders placed for this table yet."}
               </div>
             ) : (
               <div className="space-y-4">
                 {orders.map((order) => {
                   const meta = STATUS_META[order.status] ?? STATUS_META.PENDING;
                   const StatusIcon = meta.icon;
+                  const statusLabel = getOrderStatusLabel(
+                    order.status,
+                    order.orderType
+                  );
                   return (
                     <div
                       key={order.id}
@@ -667,23 +1105,38 @@ export function CustomerMenuClient({
                     >
                       <div className="flex items-center justify-between gap-2">
                         <div>
-                          <p className="text-sm font-bold text-[#1D2422]">
-                            {order.orderNumber}
-                          </p>
+                          <div className="flex items-center gap-2">
+                            <p className="text-sm font-bold text-[#1D2422]">
+                              {order.orderNumber}
+                            </p>
+                            {isOnline && (
+                              <span className="rounded-md bg-[#EEF4F0] px-2 py-0.5 text-[11px] font-semibold text-[#163A2B]">
+                                {getOrderTypeLabel(order.orderType)}
+                              </span>
+                            )}
+                          </div>
                           <p className="text-xs text-[#5A6560]">
                             {new Date(order.createdAt).toLocaleTimeString([], {
                               hour: "2-digit",
                               minute: "2-digit",
                             })}
+                            {order.pickupTime ? ` · ${order.pickupTime}` : ""}
                           </p>
                         </div>
                         <span
                           className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-xs font-semibold ${meta.badgeClass}`}
                         >
                           <StatusIcon className="h-3.5 w-3.5" />
-                          <span>{meta.label}</span>
+                          <span>{statusLabel}</span>
                         </span>
                       </div>
+
+                      {order.orderType === "DELIVERY" && order.deliveryAddress && (
+                        <p className="mt-2 flex items-start gap-1.5 text-xs text-[#5A6560]">
+                          <MapPin className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[#163A2B]" />
+                          <span>{order.deliveryAddress}</span>
+                        </p>
+                      )}
 
                       <ul className="mt-3 space-y-1.5 border-t border-[#E7ECE9] pt-3 text-sm">
                         {order.items.map((item) => (

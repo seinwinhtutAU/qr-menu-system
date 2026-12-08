@@ -1,14 +1,22 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/db";
 import { requireRole } from "@/lib/auth";
-import { calculateTotals, generateOrderNumber } from "@/lib/format";
+import {
+  calculateTotals,
+  DEFAULT_DELIVERY_FEE_CENTS,
+  generateOrderNumber,
+  generateTrackingToken,
+  ORDER_TYPES,
+} from "@/lib/format";
 
 export async function GET(req: NextRequest) {
   const tableCode = req.nextUrl.searchParams.get("tableCode")?.trim().toUpperCase();
+  const tokensParam = req.nextUrl.searchParams.get("tokens")?.trim();
   const status = req.nextUrl.searchParams.get("status")?.trim().toUpperCase();
+  const orderType = req.nextUrl.searchParams.get("orderType")?.trim().toUpperCase();
   const tableId = req.nextUrl.searchParams.get("tableId")?.trim();
 
-  // Customer view: query orders for a specific tableCode without login
+  // Customer view (Dine-In): query orders for a specific tableCode without login
   if (tableCode) {
     const table = await prisma.restaurantTable.findUnique({
       where: { code: tableCode },
@@ -38,6 +46,33 @@ export async function GET(req: NextRequest) {
     return NextResponse.json({ orders, table });
   }
 
+  // Customer view (Online): query orders by tracking tokens without login
+  if (tokensParam) {
+    const tokens = tokensParam
+      .split(",")
+      .map((t) => t.trim())
+      .filter(Boolean)
+      .slice(0, 20);
+
+    if (tokens.length === 0) {
+      return NextResponse.json({ orders: [] });
+    }
+
+    const orders = await prisma.order.findMany({
+      where: {
+        trackingToken: { in: tokens },
+        createdAt: { gte: new Date(Date.now() - 24 * 60 * 60 * 1000) },
+      },
+      orderBy: { createdAt: "desc" },
+      include: {
+        items: true,
+        table: true,
+        receipt: true,
+      },
+    });
+    return NextResponse.json({ orders });
+  }
+
   // Staff / Owner view: requires authentication
   const auth = await requireRole(["STAFF", "OWNER"]);
   if ("error" in auth) {
@@ -46,6 +81,7 @@ export async function GET(req: NextRequest) {
 
   const where: {
     status?: string | { in: string[] };
+    orderType?: string;
     tableId?: string;
   } = {};
 
@@ -55,6 +91,9 @@ export async function GET(req: NextRequest) {
     } else {
       where.status = status;
     }
+  }
+  if (orderType && orderType !== "ALL") {
+    where.orderType = orderType;
   }
   if (tableId) {
     where.tableId = tableId;
@@ -84,12 +123,22 @@ export async function POST(req: NextRequest) {
   try {
     const body = await req.json();
     const tableCode = String(body.tableCode ?? "").trim().toUpperCase();
+    const rawOrderType = String(body.orderType ?? (tableCode ? "DINE_IN" : "PICKUP"))
+      .trim()
+      .toUpperCase();
+    const orderType = (ORDER_TYPES as readonly string[]).includes(rawOrderType)
+      ? rawOrderType
+      : "";
+    const customerName = String(body.customerName ?? "").trim();
+    const customerPhone = String(body.customerPhone ?? "").trim();
+    const deliveryAddress = String(body.deliveryAddress ?? "").trim();
+    const pickupTime = String(body.pickupTime ?? "").trim();
     const notes = String(body.notes ?? "").trim();
     const rawItems = Array.isArray(body.items) ? (body.items as OrderInputItem[]) : [];
 
-    if (!tableCode) {
+    if (!orderType) {
       return NextResponse.json(
-        { error: "Table code is required" },
+        { error: "Invalid order type" },
         { status: 400 }
       );
     }
@@ -101,14 +150,46 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    const table = await prisma.restaurantTable.findUnique({
-      where: { code: tableCode },
-    });
-    if (!table || !table.isActive) {
-      return NextResponse.json(
-        { error: "This table is unavailable or inactive" },
-        { status: 404 }
-      );
+    let tableId: string | null = null;
+    let trackingToken: string | null = null;
+
+    if (orderType === "DINE_IN") {
+      if (!tableCode) {
+        return NextResponse.json(
+          { error: "Table code is required for dine-in orders" },
+          { status: 400 }
+        );
+      }
+      const table = await prisma.restaurantTable.findUnique({
+        where: { code: tableCode },
+      });
+      if (!table || !table.isActive) {
+        return NextResponse.json(
+          { error: "This table is unavailable or inactive" },
+          { status: 404 }
+        );
+      }
+      tableId = table.id;
+    } else {
+      if (!customerName) {
+        return NextResponse.json(
+          { error: "Your name is required for online orders" },
+          { status: 400 }
+        );
+      }
+      if (!customerPhone || customerPhone.replace(/\D/g, "").length < 6) {
+        return NextResponse.json(
+          { error: "A valid phone number is required" },
+          { status: 400 }
+        );
+      }
+      if (orderType === "DELIVERY" && !deliveryAddress) {
+        return NextResponse.json(
+          { error: "Delivery address is required for delivery orders" },
+          { status: 400 }
+        );
+      }
+      trackingToken = generateTrackingToken();
     }
 
     const menuItemIds = [...new Set(rawItems.map((i) => String(i.menuItemId)))];
@@ -159,12 +240,21 @@ export async function POST(req: NextRequest) {
       });
     }
 
-    const totals = calculateTotals(subtotalCents);
+    const deliveryFeeCents =
+      orderType === "DELIVERY" ? DEFAULT_DELIVERY_FEE_CENTS : 0;
+    const totals = calculateTotals(subtotalCents, deliveryFeeCents);
 
     const order = await prisma.order.create({
       data: {
         orderNumber: generateOrderNumber(),
-        tableId: table.id,
+        orderType,
+        tableId,
+        customerName,
+        customerPhone,
+        deliveryAddress: orderType === "DELIVERY" ? deliveryAddress : "",
+        pickupTime: orderType === "PICKUP" ? pickupTime || "ASAP" : "",
+        deliveryFeeCents: totals.deliveryFeeCents,
+        trackingToken,
         status: "PENDING",
         notes,
         subtotalCents: totals.subtotalCents,

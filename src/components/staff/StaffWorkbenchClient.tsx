@@ -18,7 +18,11 @@ import {
   QrCode,
   Search,
 } from "lucide-react";
-import { formatCents } from "@/lib/format";
+import {
+  formatCents,
+  getOrderStatusLabel,
+  getOrderTypeLabel,
+} from "@/lib/format";
 
 interface StaffUser {
   id: string;
@@ -38,7 +42,13 @@ interface OrderItemRecord {
 interface OrderRecord {
   id: string;
   orderNumber: string;
-  tableId: string;
+  orderType: string;
+  tableId: string | null;
+  customerName: string;
+  customerPhone: string;
+  deliveryAddress: string;
+  pickupTime: string;
+  deliveryFeeCents: number;
   status: string;
   notes: string;
   subtotalCents: number;
@@ -50,7 +60,7 @@ interface OrderRecord {
     id: string;
     code: string;
     name: string;
-  };
+  } | null;
   items: OrderItemRecord[];
   acceptedBy: { id: string; name: string } | null;
 }
@@ -58,6 +68,9 @@ interface OrderRecord {
 interface ReceiptRecord {
   id: string;
   receiptNumber: string;
+  orderType: string;
+  customerName: string;
+  customerPhone: string;
   paymentMethod: string;
   subtotalCents: number;
   taxCents: number;
@@ -67,7 +80,7 @@ interface ReceiptRecord {
     id: string;
     code: string;
     name: string;
-  };
+  } | null;
   issuedBy: {
     id: string;
     name: string;
@@ -75,6 +88,7 @@ interface ReceiptRecord {
   orders: {
     id: string;
     orderNumber: string;
+    deliveryAddress?: string;
     items: OrderItemRecord[];
   }[];
 }
@@ -92,16 +106,16 @@ export function StaffWorkbenchClient({ user }: { user: StaffUser }) {
   const router = useRouter();
   const [activeTab, setActiveTab] = useState<"ORDERS" | "RECEIPTS">("ORDERS");
   const [statusFilter, setStatusFilter] = useState<string>("ACTIVE");
+  const [orderTypeFilter, setOrderTypeFilter] = useState<string>("ALL");
   const [orders, setOrders] = useState<OrderRecord[]>([]);
   const [receipts, setReceipts] = useState<ReceiptRecord[]>([]);
   const [receiptSearch, setReceiptSearch] = useState("");
   const [isRefreshing, setIsRefreshing] = useState(false);
 
   // Checkout Modal State
-  const [checkoutTable, setCheckoutTable] = useState<{
-    tableId: string;
-    tableName: string;
-    tableCode: string;
+  const [checkoutTarget, setCheckoutTarget] = useState<{
+    tableId: string | null;
+    label: string;
     orders: OrderRecord[];
   } | null>(null);
   const [paymentMethod, setPaymentMethod] = useState<"CASH" | "CARD" | "QR_PAY">("CASH");
@@ -113,9 +127,10 @@ export function StaffWorkbenchClient({ user }: { user: StaffUser }) {
   const fetchData = useCallback(async () => {
     try {
       const [ordersRes, receiptsRes] = await Promise.all([
-        fetch(`/api/orders?status=${encodeURIComponent(statusFilter)}`, {
-          cache: "no-store",
-        }),
+        fetch(
+          `/api/orders?status=${encodeURIComponent(statusFilter)}&orderType=${encodeURIComponent(orderTypeFilter)}`,
+          { cache: "no-store" }
+        ),
         fetch("/api/receipts", { cache: "no-store" }),
       ]);
       if (ordersRes.ok) {
@@ -129,7 +144,7 @@ export function StaffWorkbenchClient({ user }: { user: StaffUser }) {
     } catch {
       // Ignore transient polling errors
     }
-  }, [statusFilter]);
+  }, [statusFilter, orderTypeFilter]);
 
   useEffect(() => {
     fetchData();
@@ -154,39 +169,46 @@ export function StaffWorkbenchClient({ user }: { user: StaffUser }) {
     }
   }
 
-  function openTableCheckout(tableId: string) {
-    const unpaid = orders.filter(
-      (o) =>
-        o.tableId === tableId &&
-        !o.receiptId &&
-        ["PENDING", "ACCEPTED", "PREPARING", "SERVED"].includes(o.status)
-    );
-    if (unpaid.length === 0) return;
-    setCheckoutTable({
-      tableId,
-      tableName: unpaid[0].table.name,
-      tableCode: unpaid[0].table.code,
-      orders: unpaid,
-    });
+  function openOrderCheckout(order: OrderRecord) {
+    if (order.tableId && order.table) {
+      const unpaid = orders.filter(
+        (o) =>
+          o.tableId === order.tableId &&
+          !o.receiptId &&
+          ["PENDING", "ACCEPTED", "PREPARING", "SERVED"].includes(o.status)
+      );
+      if (unpaid.length === 0) return;
+      setCheckoutTarget({
+        tableId: order.tableId,
+        label: `${order.table.name} (${order.table.code})`,
+        orders: unpaid,
+      });
+    } else {
+      setCheckoutTarget({
+        tableId: null,
+        label: `${getOrderTypeLabel(order.orderType)} · ${order.customerName || order.orderNumber}`,
+        orders: [order],
+      });
+    }
     setPaymentMethod("CASH");
   }
 
   async function handleConfirmCheckout() {
-    if (!checkoutTable) return;
+    if (!checkoutTarget) return;
     setIsCheckingOut(true);
     try {
       const res = await fetch("/api/receipts", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          tableId: checkoutTable.tableId,
-          orderIds: checkoutTable.orders.map((o) => o.id),
+          ...(checkoutTarget.tableId ? { tableId: checkoutTarget.tableId } : {}),
+          orderIds: checkoutTarget.orders.map((o) => o.id),
           paymentMethod,
         }),
       });
       if (res.ok) {
         const data = await res.json();
-        setCheckoutTable(null);
+        setCheckoutTarget(null);
         setActiveReceipt(data.receipt);
         await fetchData();
       }
@@ -212,8 +234,10 @@ export function StaffWorkbenchClient({ user }: { user: StaffUser }) {
     return receipts.filter(
       (r) =>
         r.receiptNumber.toLowerCase().includes(q) ||
-        r.table.name.toLowerCase().includes(q) ||
-        r.table.code.toLowerCase().includes(q)
+        (r.table?.name.toLowerCase().includes(q) ?? false) ||
+        (r.table?.code.toLowerCase().includes(q) ?? false) ||
+        r.customerName.toLowerCase().includes(q) ||
+        r.customerPhone.toLowerCase().includes(q)
     );
   }, [receipts, receiptSearch]);
 
@@ -302,30 +326,54 @@ export function StaffWorkbenchClient({ user }: { user: StaffUser }) {
       <main className="no-print mx-auto max-w-6xl px-4 py-6 sm:px-6">
         {activeTab === "ORDERS" ? (
           <div>
-            {/* Status Filters */}
-            <div className="mb-6 flex flex-wrap gap-2">
-              {[
-                { key: "ACTIVE", label: "All Active" },
-                { key: "PENDING", label: "Pending" },
-                { key: "ACCEPTED", label: "Accepted" },
-                { key: "PREPARING", label: "Preparing" },
-                { key: "SERVED", label: "Served (Ready to Pay)" },
-                { key: "PAID", label: "Paid" },
-                { key: "ALL", label: "All Orders" },
-              ].map((pill) => (
-                <button
-                  key={pill.key}
-                  type="button"
-                  onClick={() => setStatusFilter(pill.key)}
-                  className={`rounded-full px-4 py-1.5 text-xs font-semibold transition ${
-                    statusFilter === pill.key
-                      ? "bg-[#163A2B] text-white"
-                      : "border border-[#E7ECE9] bg-white text-[#5A6560] hover:text-[#1D2422]"
-                  }`}
-                >
-                  {pill.label}
-                </button>
-              ))}
+            {/* Channel & Status Filters */}
+            <div className="mb-6 flex flex-col gap-3">
+              <div className="flex flex-wrap gap-2">
+                {[
+                  { key: "ALL", label: "All Channels" },
+                  { key: "DINE_IN", label: "Dine-In (Tables)" },
+                  { key: "PICKUP", label: "Online Pickup" },
+                  { key: "DELIVERY", label: "Online Delivery" },
+                ].map((ch) => (
+                  <button
+                    key={ch.key}
+                    type="button"
+                    onClick={() => setOrderTypeFilter(ch.key)}
+                    className={`cursor-pointer rounded-xl px-3.5 py-1.5 text-xs font-semibold transition ${
+                      orderTypeFilter === ch.key
+                        ? "bg-[#1D2422] text-white"
+                        : "border border-[#E7ECE9] bg-white text-[#5A6560] hover:text-[#1D2422]"
+                    }`}
+                  >
+                    {ch.label}
+                  </button>
+                ))}
+              </div>
+
+              <div className="flex flex-wrap gap-2">
+                {[
+                  { key: "ACTIVE", label: "All Active" },
+                  { key: "PENDING", label: "Pending" },
+                  { key: "ACCEPTED", label: "Accepted" },
+                  { key: "PREPARING", label: "Preparing" },
+                  { key: "SERVED", label: "Ready / Served" },
+                  { key: "PAID", label: "Paid" },
+                  { key: "ALL", label: "All Orders" },
+                ].map((pill) => (
+                  <button
+                    key={pill.key}
+                    type="button"
+                    onClick={() => setStatusFilter(pill.key)}
+                    className={`cursor-pointer rounded-full px-4 py-1.5 text-xs font-semibold transition ${
+                      statusFilter === pill.key
+                        ? "bg-[#163A2B] text-white"
+                        : "border border-[#E7ECE9] bg-white text-[#5A6560] hover:text-[#1D2422]"
+                    }`}
+                  >
+                    {pill.label}
+                  </button>
+                ))}
+              </div>
             </div>
 
             {orders.length === 0 ? (
@@ -347,10 +395,22 @@ export function StaffWorkbenchClient({ user }: { user: StaffUser }) {
                     <div>
                       <div className="flex items-start justify-between gap-2">
                         <div>
-                          <div className="flex items-center gap-2">
-                            <span className="rounded-lg bg-[#EEF4F0] px-2.5 py-1 text-xs font-bold text-[#163A2B]">
-                              {order.table.name} ({order.table.code})
-                            </span>
+                          <div className="flex flex-wrap items-center gap-2">
+                            {order.table ? (
+                              <span className="rounded-lg bg-[#EEF4F0] px-2.5 py-1 text-xs font-bold text-[#163A2B]">
+                                {order.table.name} ({order.table.code})
+                              </span>
+                            ) : (
+                              <span
+                                className={`rounded-lg px-2.5 py-1 text-xs font-bold ${
+                                  order.orderType === "DELIVERY"
+                                    ? "bg-sky-50 text-sky-700"
+                                    : "bg-amber-50 text-[#B87D2B]"
+                                }`}
+                              >
+                                {getOrderTypeLabel(order.orderType)}
+                              </span>
+                            )}
                             <span className="text-xs font-medium text-[#5A6560]">
                               {new Date(order.createdAt).toLocaleTimeString([], {
                                 hour: "2-digit",
@@ -367,9 +427,27 @@ export function StaffWorkbenchClient({ user }: { user: StaffUser }) {
                             STATUS_BADGES[order.status] ?? STATUS_BADGES.PENDING
                           }`}
                         >
-                          {order.status}
+                          {getOrderStatusLabel(order.status, order.orderType)}
                         </span>
                       </div>
+
+                      {order.orderType !== "DINE_IN" && (
+                        <div className="mt-3 rounded-xl border border-[#E7ECE9] bg-[#FAFBF9] p-2.5 text-xs text-[#1D2422]">
+                          <p className="font-semibold">
+                            {order.customerName} · {order.customerPhone}
+                          </p>
+                          {order.orderType === "PICKUP" && order.pickupTime && (
+                            <p className="mt-0.5 text-[#5A6560]">
+                              Pickup: {order.pickupTime}
+                            </p>
+                          )}
+                          {order.orderType === "DELIVERY" && order.deliveryAddress && (
+                            <p className="mt-0.5 text-[#5A6560]">
+                              Deliver to: {order.deliveryAddress}
+                            </p>
+                          )}
+                        </div>
+                      )}
 
                       <ul className="mt-4 space-y-2 border-t border-[#E7ECE9] pt-3 text-sm">
                         {order.items.map((item) => (
@@ -445,14 +523,20 @@ export function StaffWorkbenchClient({ user }: { user: StaffUser }) {
                             className="inline-flex flex-1 items-center justify-center gap-1.5 rounded-xl bg-emerald-700 px-3 py-2 text-xs font-semibold text-white hover:bg-emerald-800"
                           >
                             <Utensils className="h-3.5 w-3.5" />
-                            <span>Mark Served</span>
+                            <span>
+                              {order.orderType === "PICKUP"
+                                ? "Mark Ready"
+                                : order.orderType === "DELIVERY"
+                                  ? "Out for Delivery"
+                                  : "Mark Served"}
+                            </span>
                           </button>
                         )}
 
                         {["ACCEPTED", "PREPARING", "SERVED"].includes(order.status) && (
                           <button
                             type="button"
-                            onClick={() => openTableCheckout(order.tableId)}
+                            onClick={() => openOrderCheckout(order)}
                             className="inline-flex flex-1 items-center justify-center gap-1.5 rounded-xl border border-[#163A2B] bg-white px-3 py-2 text-xs font-semibold text-[#163A2B] hover:bg-[#EEF4F0]"
                           >
                             <ReceiptIcon className="h-3.5 w-3.5" />
@@ -502,7 +586,7 @@ export function StaffWorkbenchClient({ user }: { user: StaffUser }) {
                 <thead className="border-b border-[#E7ECE9] bg-[#FAFBF9] text-xs font-semibold text-[#5A6560]">
                   <tr>
                     <th className="px-4 py-3">Receipt #</th>
-                    <th className="px-4 py-3">Table</th>
+                    <th className="px-4 py-3">Table / Channel</th>
                     <th className="px-4 py-3">Method</th>
                     <th className="px-4 py-3">Issued By</th>
                     <th className="px-4 py-3">Time</th>
@@ -527,7 +611,11 @@ export function StaffWorkbenchClient({ user }: { user: StaffUser }) {
                           {receipt.receiptNumber}
                         </td>
                         <td className="px-4 py-3 text-[#5A6560]">
-                          {receipt.table.name} ({receipt.table.code})
+                          {receipt.table
+                            ? `${receipt.table.name} (${receipt.table.code})`
+                            : `${getOrderTypeLabel(receipt.orderType)}${
+                                receipt.customerName ? ` · ${receipt.customerName}` : ""
+                              }`}
                         </td>
                         <td className="px-4 py-3">
                           <span className="rounded-md bg-[#EEF4F0] px-2 py-0.5 text-xs font-medium text-[#163A2B]">
@@ -564,21 +652,21 @@ export function StaffWorkbenchClient({ user }: { user: StaffUser }) {
       </main>
 
       {/* Checkout Modal */}
-      {checkoutTable && (
+      {checkoutTarget && (
         <div className="no-print fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4">
           <div className="w-full max-w-md rounded-2xl bg-white p-6 shadow-xl">
             <div className="mb-4 flex items-center justify-between border-b border-[#E7ECE9] pb-3">
               <div>
                 <h2 className="font-display text-xl font-semibold text-[#1D2422]">
-                  Checkout · {checkoutTable.tableName}
+                  Checkout · {checkoutTarget.label}
                 </h2>
                 <p className="text-xs text-[#5A6560]">
-                  Consolidating {checkoutTable.orders.length} unpaid order(s)
+                  Consolidating {checkoutTarget.orders.length} unpaid order(s)
                 </p>
               </div>
               <button
                 type="button"
-                onClick={() => setCheckoutTable(null)}
+                onClick={() => setCheckoutTarget(null)}
                 className="rounded-lg p-1 text-[#5A6560] hover:bg-[#FAFBF9]"
               >
                 <X className="h-5 w-5" />
@@ -586,7 +674,7 @@ export function StaffWorkbenchClient({ user }: { user: StaffUser }) {
             </div>
 
             <div className="max-h-56 space-y-2 overflow-y-auto rounded-xl border border-[#E7ECE9] bg-[#FAFBF9] p-3 text-sm">
-              {checkoutTable.orders.map((ord) => (
+              {checkoutTarget.orders.map((ord) => (
                 <div key={ord.id} className="space-y-1">
                   <p className="text-xs font-semibold text-[#5A6560]">
                     {ord.orderNumber}
@@ -610,7 +698,7 @@ export function StaffWorkbenchClient({ user }: { user: StaffUser }) {
                 <span>Subtotal</span>
                 <span className="tabular-nums">
                   {formatCents(
-                    checkoutTable.orders.reduce((s, o) => s + o.subtotalCents, 0)
+                    checkoutTarget.orders.reduce((s, o) => s + o.subtotalCents, 0)
                   )}
                 </span>
               </div>
@@ -618,7 +706,7 @@ export function StaffWorkbenchClient({ user }: { user: StaffUser }) {
                 <span>Tax (8%)</span>
                 <span className="tabular-nums">
                   {formatCents(
-                    checkoutTable.orders.reduce((s, o) => s + o.taxCents, 0)
+                    checkoutTarget.orders.reduce((s, o) => s + o.taxCents, 0)
                   )}
                 </span>
               </div>
@@ -626,7 +714,7 @@ export function StaffWorkbenchClient({ user }: { user: StaffUser }) {
                 <span>Amount Due</span>
                 <span className="tabular-nums text-[#163A2B]">
                   {formatCents(
-                    checkoutTable.orders.reduce((s, o) => s + o.totalCents, 0)
+                    checkoutTarget.orders.reduce((s, o) => s + o.totalCents, 0)
                   )}
                 </span>
               </div>
@@ -706,11 +794,25 @@ export function StaffWorkbenchClient({ user }: { user: StaffUser }) {
                   <span className="font-bold">{activeReceipt.receiptNumber}</span>
                 </div>
                 <div className="flex justify-between">
-                  <span>Table:</span>
+                  <span>{activeReceipt.table ? "Table:" : "Channel:"}</span>
                   <span>
-                    {activeReceipt.table.name} ({activeReceipt.table.code})
+                    {activeReceipt.table
+                      ? `${activeReceipt.table.name} (${activeReceipt.table.code})`
+                      : getOrderTypeLabel(activeReceipt.orderType)}
                   </span>
                 </div>
+                {!activeReceipt.table && activeReceipt.customerName && (
+                  <div className="flex justify-between">
+                    <span>Customer:</span>
+                    <span>{activeReceipt.customerName}</span>
+                  </div>
+                )}
+                {!activeReceipt.table && activeReceipt.customerPhone && (
+                  <div className="flex justify-between">
+                    <span>Phone:</span>
+                    <span>{activeReceipt.customerPhone}</span>
+                  </div>
+                )}
                 <div className="flex justify-between">
                   <span>Date:</span>
                   <span>

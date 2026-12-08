@@ -55,22 +55,29 @@ model MenuItem {
 }
 
 model Order {
-  id            String          @id @default(cuid())
-  orderNumber   String          @unique
-  tableId       String
-  table         RestaurantTable @relation(fields: [tableId], references: [id])
-  status        String          @default("PENDING") // PENDING | ACCEPTED | PREPARING | SERVED | PAID | CANCELLED
-  notes         String          @default("")
-  subtotalCents Int
-  taxCents      Int
-  totalCents    Int
-  receiptId     String?
-  receipt       Receipt?        @relation(fields: [receiptId], references: [id])
-  acceptedById  String?
-  acceptedBy    User?           @relation("AcceptedBy", fields: [acceptedById], references: [id])
-  createdAt     DateTime        @default(now())
-  updatedAt     DateTime        @updatedAt
-  items         OrderItem[]
+  id               String           @id @default(cuid())
+  orderNumber      String           @unique
+  orderType        String           @default("DINE_IN") // DINE_IN | PICKUP | DELIVERY
+  tableId          String?
+  table            RestaurantTable? @relation(fields: [tableId], references: [id])
+  customerName     String           @default("")
+  customerPhone    String           @default("")
+  deliveryAddress  String           @default("")
+  pickupTime       String           @default("")
+  deliveryFeeCents Int              @default(0)
+  trackingToken    String?          @unique
+  status           String           @default("PENDING") // PENDING | ACCEPTED | PREPARING | SERVED | PAID | CANCELLED
+  notes            String           @default("")
+  subtotalCents    Int
+  taxCents         Int
+  totalCents       Int
+  receiptId        String?
+  receipt          Receipt?         @relation(fields: [receiptId], references: [id])
+  acceptedById     String?
+  acceptedBy       User?            @relation("AcceptedBy", fields: [acceptedById], references: [id])
+  createdAt        DateTime         @default(now())
+  updatedAt        DateTime         @updatedAt
+  items            OrderItem[]
 }
 
 model OrderItem {
@@ -86,16 +93,19 @@ model OrderItem {
 }
 
 model Receipt {
-  id            String          @id @default(cuid())
-  receiptNumber String          @unique
-  tableId       String
-  table         RestaurantTable @relation(fields: [tableId], references: [id])
+  id            String           @id @default(cuid())
+  receiptNumber String           @unique
+  orderType     String           @default("DINE_IN") // DINE_IN | PICKUP | DELIVERY
+  tableId       String?
+  table         RestaurantTable? @relation(fields: [tableId], references: [id])
+  customerName  String           @default("")
+  customerPhone String           @default("")
   issuedById    String
-  issuedBy      User            @relation("IssuedBy", fields: [issuedById], references: [id])
-  paymentMethod String          // "CASH" | "CARD" | "QR_PAY"
+  issuedBy      User             @relation("IssuedBy", fields: [issuedById], references: [id])
+  paymentMethod String           // "CASH" | "CARD" | "QR_PAY"
   subtotalCents Int
   taxCents      Int
   totalCents    Int
-  issuedAt      DateTime        @default(now())
+  issuedAt      DateTime         @default(now())
   orders        Order[]
 }

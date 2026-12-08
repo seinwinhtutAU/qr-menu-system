@@ -6,6 +6,9 @@ import {
   canTransitionOrderStatus,
   generateOrderNumber,
   generateReceiptNumber,
+  generateTrackingToken,
+  getOrderTypeLabel,
+  getOrderStatusLabel,
 } from "../src/lib/format";
 import { signSessionToken, verifySessionToken } from "../src/lib/auth";
 
@@ -43,6 +46,27 @@ describe("QR Menu Core Helpers", () => {
 
     const r1 = generateReceiptNumber();
     assert.match(r1, /^RCP-\d{8}-[A-Z0-9]+$/);
+
+    const t1 = generateTrackingToken();
+    const t2 = generateTrackingToken();
+    assert.match(t1, /^TRK-[A-Z0-9]+-[A-Z0-9]+$/);
+    assert.notEqual(t1, t2);
+  });
+
+  it("calculates totals with optional delivery fee and formats channel labels", () => {
+    const withFee = calculateTotals(2000, 399);
+    assert.equal(withFee.subtotalCents, 2000);
+    assert.equal(withFee.taxCents, 160);
+    assert.equal(withFee.deliveryFeeCents, 399);
+    assert.equal(withFee.totalCents, 2559);
+
+    assert.equal(getOrderTypeLabel("DINE_IN"), "Dine-In");
+    assert.equal(getOrderTypeLabel("PICKUP"), "Pickup");
+    assert.equal(getOrderTypeLabel("DELIVERY"), "Delivery");
+
+    assert.equal(getOrderStatusLabel("SERVED", "DINE_IN"), "Served");
+    assert.equal(getOrderStatusLabel("SERVED", "PICKUP"), "Ready for Pickup");
+    assert.equal(getOrderStatusLabel("SERVED", "DELIVERY"), "Out for Delivery");
   });
 
   it("signs and verifies HMAC session tokens", () => {
