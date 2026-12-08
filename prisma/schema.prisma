@@ -1,0 +1,101 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "sqlite"
+  url      = env("DATABASE_URL")
+}
+
+model User {
+  id           String   @id @default(cuid())
+  username     String   @unique
+  passwordHash String
+  name         String
+  role         String   // "STAFF" | "OWNER"
+  createdAt    DateTime @default(now())
+
+  acceptedOrders Order[]   @relation("AcceptedBy")
+  issuedReceipts Receipt[] @relation("IssuedBy")
+}
+
+model RestaurantTable {
+  id        String   @id @default(cuid())
+  code      String   @unique // e.g., "T1", "T2"
+  name      String   // e.g., "Table 1", "Patio 2"
+  seats     Int      @default(4)
+  isActive  Boolean  @default(true)
+  createdAt DateTime @default(now())
+
+  orders   Order[]
+  receipts Receipt[]
+}
+
+model Category {
+  id        String     @id @default(cuid())
+  name      String
+  sortOrder Int        @default(0)
+  createdAt DateTime   @default(now())
+  items     MenuItem[]
+}
+
+model MenuItem {
+  id          String      @id @default(cuid())
+  categoryId  String
+  category    Category    @relation(fields: [categoryId], references: [id], onDelete: Cascade)
+  name        String
+  description String      @default("")
+  priceCents  Int
+  imageUrl    String?
+  tags        String      @default("") // comma-separated, e.g., "Spicy,Popular"
+  isAvailable Boolean     @default(true)
+  createdAt   DateTime    @default(now())
+  updatedAt   DateTime    @updatedAt
+  orderItems  OrderItem[]
+}
+
+model Order {
+  id            String          @id @default(cuid())
+  orderNumber   String          @unique
+  tableId       String
+  table         RestaurantTable @relation(fields: [tableId], references: [id])
+  status        String          @default("PENDING") // PENDING | ACCEPTED | PREPARING | SERVED | PAID | CANCELLED
+  notes         String          @default("")
+  subtotalCents Int
+  taxCents      Int
+  totalCents    Int
+  receiptId     String?
+  receipt       Receipt?        @relation(fields: [receiptId], references: [id])
+  acceptedById  String?
+  acceptedBy    User?           @relation("AcceptedBy", fields: [acceptedById], references: [id])
+  createdAt     DateTime        @default(now())
+  updatedAt     DateTime        @updatedAt
+  items         OrderItem[]
+}
+
+model OrderItem {
+  id             String    @id @default(cuid())
+  orderId        String
+  order          Order     @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  menuItemId     String?
+  menuItem       MenuItem? @relation(fields: [menuItemId], references: [id], onDelete: SetNull)
+  nameSnapshot   String
+  unitPriceCents Int
+  quantity       Int
+  notes          String    @default("")
+}
+
+model Receipt {
+  id            String          @id @default(cuid())
+  receiptNumber String          @unique
+  tableId       String
+  table         RestaurantTable @relation(fields: [tableId], references: [id])
+  issuedById    String
+  issuedBy      User            @relation("IssuedBy", fields: [issuedById], references: [id])
+  paymentMethod String          // "CASH" | "CARD" | "QR_PAY"
+  subtotalCents Int
+  taxCents      Int
+  totalCents    Int
+  issuedAt      DateTime        @default(now())
+  orders        Order[]
+}

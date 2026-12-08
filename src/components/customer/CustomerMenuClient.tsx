@@ -1,0 +1,722 @@
+"use client";
+
+import { useState, useEffect, useCallback, useMemo } from "react";
+import {
+  Search,
+  ShoppingBag,
+  Plus,
+  Minus,
+  X,
+  Clock,
+  CheckCircle2,
+  ChefHat,
+  Utensils,
+  Receipt,
+  Sparkles,
+} from "lucide-react";
+import { formatCents, calculateTotals } from "@/lib/format";
+
+interface MenuItemData {
+  id: string;
+  categoryId: string;
+  name: string;
+  description: string;
+  priceCents: number;
+  imageUrl: string | null;
+  tags: string;
+  isAvailable: boolean;
+}
+
+interface CategoryData {
+  id: string;
+  name: string;
+  items: MenuItemData[];
+}
+
+interface TableData {
+  id: string;
+  code: string;
+  name: string;
+  seats: number;
+}
+
+interface CartEntry {
+  item: MenuItemData;
+  quantity: number;
+  notes: string;
+}
+
+interface OrderRecord {
+  id: string;
+  orderNumber: string;
+  status: string;
+  notes: string;
+  subtotalCents: number;
+  taxCents: number;
+  totalCents: number;
+  createdAt: string;
+  items: {
+    id: string;
+    nameSnapshot: string;
+    unitPriceCents: number;
+    quantity: number;
+    notes: string;
+  }[];
+}
+
+const STATUS_META: Record<
+  string,
+  { label: string; badgeClass: string; icon: typeof Clock }
+> = {
+  PENDING: {
+    label: "Pending",
+    badgeClass: "bg-amber-50 text-[#B87D2B] border-amber-200",
+    icon: Clock,
+  },
+  ACCEPTED: {
+    label: "Accepted",
+    badgeClass: "bg-sky-50 text-sky-700 border-sky-200",
+    icon: CheckCircle2,
+  },
+  PREPARING: {
+    label: "Preparing",
+    badgeClass: "bg-indigo-50 text-indigo-700 border-indigo-200",
+    icon: ChefHat,
+  },
+  SERVED: {
+    label: "Served",
+    badgeClass: "bg-emerald-50 text-emerald-700 border-emerald-200",
+    icon: Utensils,
+  },
+  PAID: {
+    label: "Paid",
+    badgeClass: "bg-stone-100 text-stone-700 border-stone-200",
+    icon: Receipt,
+  },
+  CANCELLED: {
+    label: "Cancelled",
+    badgeClass: "bg-red-50 text-red-700 border-red-200",
+    icon: X,
+  },
+};
+
+export function CustomerMenuClient({
+  table,
+  initialCategories,
+}: {
+  table: TableData;
+  initialCategories: CategoryData[];
+}) {
+  const [categories, setCategories] = useState<CategoryData[]>(initialCategories);
+  const [activeCategoryId, setActiveCategoryId] = useState<string>(
+    initialCategories[0]?.id ?? "ALL"
+  );
+  const [searchQuery, setSearchQuery] = useState("");
+  const [cart, setCart] = useState<Record<string, CartEntry>>({});
+  const [orderNotes, setOrderNotes] = useState("");
+  const [isCartOpen, setIsCartOpen] = useState(false);
+  const [isOrdersOpen, setIsOrdersOpen] = useState(false);
+  const [isSubmitting, setIsSubmitting] = useState(false);
+  const [submitError, setSubmitError] = useState("");
+  const [justPlacedOrderNumber, setJustPlacedOrderNumber] = useState("");
+  const [orders, setOrders] = useState<OrderRecord[]>([]);
+
+  const fetchOrders = useCallback(async () => {
+    try {
+      const res = await fetch(
+        `/api/orders?tableCode=${encodeURIComponent(table.code)}`,
+        { cache: "no-store" }
+      );
+      if (res.ok) {
+        const data = await res.json();
+        setOrders(data.orders ?? []);
+      }
+    } catch {
+      // Ignore transient network errors during polling
+    }
+  }, [table.code]);
+
+  const refreshMenu = useCallback(async () => {
+    try {
+      const res = await fetch("/api/menu", { cache: "no-store" });
+      if (res.ok) {
+        const data = await res.json();
+        setCategories(data.categories ?? []);
+      }
+    } catch {
+      // Ignore
+    }
+  }, []);
+
+  useEffect(() => {
+    fetchOrders();
+    const interval = setInterval(() => {
+      fetchOrders();
+      refreshMenu();
+    }, 5000);
+    return () => clearInterval(interval);
+  }, [fetchOrders, refreshMenu]);
+
+  function addToCart(item: MenuItemData) {
+    if (!item.isAvailable) return;
+    setCart((prev) => {
+      const existing = prev[item.id];
+      return {
+        ...prev,
+        [item.id]: {
+          item,
+          quantity: existing ? existing.quantity + 1 : 1,
+          notes: existing?.notes ?? "",
+        },
+      };
+    });
+  }
+
+  function decrementCart(itemId: string) {
+    setCart((prev) => {
+      const existing = prev[itemId];
+      if (!existing) return prev;
+      if (existing.quantity <= 1) {
+        const next = { ...prev };
+        delete next[itemId];
+        return next;
+      }
+      return {
+        ...prev,
+        [itemId]: { ...existing, quantity: existing.quantity - 1 },
+      };
+    });
+  }
+
+  function updateItemNotes(itemId: string, notes: string) {
+    setCart((prev) => {
+      const existing = prev[itemId];
+      if (!existing) return prev;
+      return {
+        ...prev,
+        [itemId]: { ...existing, notes },
+      };
+    });
+  }
+
+  const cartEntries = useMemo(() => Object.values(cart), [cart]);
+  const totalCartCount = useMemo(
+    () => cartEntries.reduce((sum, entry) => sum + entry.quantity, 0),
+    [cartEntries]
+  );
+  const subtotalCents = useMemo(
+    () =>
+      cartEntries.reduce(
+        (sum, entry) => sum + entry.item.priceCents * entry.quantity,
+        0
+      ),
+    [cartEntries]
+  );
+  const totals = useMemo(() => calculateTotals(subtotalCents), [subtotalCents]);
+
+  const activeOrderCount = useMemo(
+    () =>
+      orders.filter((o) =>
+        ["PENDING", "ACCEPTED", "PREPARING", "SERVED"].includes(o.status)
+      ).length,
+    [orders]
+  );
+
+  const filteredCategories = useMemo(() => {
+    const q = searchQuery.trim().toLowerCase();
+    return categories
+      .filter((cat) =>
+        q ? true : activeCategoryId === "ALL" || cat.id === activeCategoryId
+      )
+      .map((cat) => ({
+        ...cat,
+        items: cat.items.filter((item) => {
+          if (!q) return true;
+          return (
+            item.name.toLowerCase().includes(q) ||
+            item.description.toLowerCase().includes(q) ||
+            item.tags.toLowerCase().includes(q)
+          );
+        }),
+      }))
+      .filter((cat) => cat.items.length > 0);
+  }, [categories, activeCategoryId, searchQuery]);
+
+  async function handlePlaceOrder() {
+    if (cartEntries.length === 0) return;
+    setIsSubmitting(true);
+    setSubmitError("");
+
+    try {
+      const res = await fetch("/api/orders", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          tableCode: table.code,
+          notes: orderNotes,
+          items: cartEntries.map((entry) => ({
+            menuItemId: entry.item.id,
+            quantity: entry.quantity,
+            notes: entry.notes,
+          })),
+        }),
+      });
+
+      const data = await res.json();
+      if (!res.ok) {
+        setSubmitError(data.error || "Could not place order");
+        setIsSubmitting(false);
+        return;
+      }
+
+      setCart({});
+      setOrderNotes("");
+      setIsCartOpen(false);
+      setJustPlacedOrderNumber(data.order.orderNumber);
+      await fetchOrders();
+      setIsOrdersOpen(true);
+    } catch {
+      setSubmitError("Network error while placing order");
+    } finally {
+      setIsSubmitting(false);
+    }
+  }
+
+  return (
+    <div className="min-h-screen bg-[#FAFBF9] pb-28">
+      {/* Top Restaurant Header */}
+      <header className="sticky top-0 z-30 border-b border-[#E7ECE9] bg-white/95 backdrop-blur">
+        <div className="mx-auto flex max-w-2xl items-center justify-between px-4 py-3.5">
+          <div>
+            <div className="flex items-center gap-2">
+              <span className="font-display text-xl font-semibold text-[#1D2422]">
+                Menu
+              </span>
+              <span className="rounded-full bg-[#EEF4F0] px-2.5 py-0.5 text-xs font-semibold text-[#163A2B]">
+                {table.name} · {table.code}
+              </span>
+            </div>
+            <p className="text-xs text-[#5A6560]">
+              Browse menu &amp; order directly to your table
+            </p>
+          </div>
+
+          <button
+            type="button"
+            onClick={() => setIsOrdersOpen(true)}
+            className="relative inline-flex items-center gap-1.5 rounded-xl border border-[#E7ECE9] bg-[#FAFBF9] px-3 py-2 text-xs font-semibold text-[#1D2422] transition hover:border-[#163A2B]"
+          >
+            <Clock className="h-4 w-4 text-[#163A2B]" />
+            <span>My Orders</span>
+            {activeOrderCount > 0 && (
+              <span className="inline-flex h-5 min-w-5 items-center justify-center rounded-full bg-[#B87D2B] px-1.5 text-[11px] font-bold text-white">
+                {activeOrderCount}
+              </span>
+            )}
+          </button>
+        </div>
+
+        {/* Search & Category Tabs */}
+        <div className="mx-auto max-w-2xl space-y-2.5 px-4 pb-3">
+          <div className="relative">
+            <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[#5A6560]" />
+            <input
+              type="text"
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+              placeholder="Search dishes, ingredients, or dietary tags..."
+              className="w-full rounded-xl border border-[#E7ECE9] bg-[#FAFBF9] py-2 pl-9 pr-3 text-sm text-[#1D2422] outline-none transition focus:border-[#163A2B] focus:bg-white"
+            />
+          </div>
+
+          {!searchQuery && (
+            <div className="flex gap-2 overflow-x-auto pb-1">
+              <button
+                type="button"
+                onClick={() => setActiveCategoryId("ALL")}
+                className={`shrink-0 rounded-full px-3.5 py-1.5 text-xs font-medium transition ${
+                  activeCategoryId === "ALL"
+                    ? "bg-[#163A2B] text-white"
+                    : "border border-[#E7ECE9] bg-white text-[#5A6560] hover:text-[#1D2422]"
+                }`}
+              >
+                All
+              </button>
+              {categories.map((cat) => (
+                <button
+                  key={cat.id}
+                  type="button"
+                  onClick={() => setActiveCategoryId(cat.id)}
+                  className={`shrink-0 rounded-full px-3.5 py-1.5 text-xs font-medium transition ${
+                    activeCategoryId === cat.id
+                      ? "bg-[#163A2B] text-white"
+                      : "border border-[#E7ECE9] bg-white text-[#5A6560] hover:text-[#1D2422]"
+                  }`}
+                >
+                  {cat.name}
+                </button>
+              ))}
+            </div>
+          )}
+        </div>
+      </header>
+
+      {/* Menu Sections */}
+      <main className="mx-auto max-w-2xl space-y-8 px-4 pt-6">
+        {filteredCategories.length === 0 ? (
+          <div className="rounded-2xl border border-[#E7ECE9] bg-white p-10 text-center">
+            <p className="text-sm font-medium text-[#1D2422]">
+              No matching dishes found
+            </p>
+            <p className="mt-1 text-xs text-[#5A6560]">
+              Try clearing your search or switching categories.
+            </p>
+          </div>
+        ) : (
+          filteredCategories.map((category) => (
+            <section key={category.id}>
+              <h2 className="font-display mb-3 text-2xl font-semibold text-[#1D2422]">
+                {category.name}
+              </h2>
+              <div className="divide-y divide-[#E7ECE9] overflow-hidden rounded-2xl border border-[#E7ECE9] bg-white">
+                {category.items.map((item) => {
+                  const qty = cart[item.id]?.quantity ?? 0;
+                  const tags = item.tags
+                    .split(",")
+                    .map((t) => t.trim())
+                    .filter(Boolean);
+
+                  return (
+                    <div
+                      key={item.id}
+                      className={`flex items-start justify-between gap-4 p-4 transition ${
+                        !item.isAvailable ? "bg-stone-50/70 opacity-65" : ""
+                      }`}
+                    >
+                      <div className="min-w-0 flex-1">
+                        <div className="flex flex-wrap items-center gap-2">
+                          <h3 className="text-base font-semibold text-[#1D2422]">
+                            {item.name}
+                          </h3>
+                          {!item.isAvailable && (
+                            <span className="rounded-md bg-stone-200 px-2 py-0.5 text-[11px] font-semibold text-stone-700">
+                              Sold Out
+                            </span>
+                          )}
+                          {tags.map((tag) => (
+                            <span
+                              key={tag}
+                              className="rounded-md bg-[#EEF4F0] px-2 py-0.5 text-[11px] font-medium text-[#163A2B]"
+                            >
+                              {tag}
+                            </span>
+                          ))}
+                        </div>
+                        {item.description && (
+                          <p className="mt-1 text-sm leading-relaxed text-[#5A6560]">
+                            {item.description}
+                          </p>
+                        )}
+                        <p className="tabular-nums mt-2 text-sm font-semibold text-[#163A2B]">
+                          {formatCents(item.priceCents)}
+                        </p>
+                      </div>
+
+                      <div className="flex shrink-0 flex-col items-end gap-2">
+                        {item.imageUrl && (
+                          <img
+                            src={item.imageUrl}
+                            alt={item.name}
+                            className="h-24 w-24 rounded-xl border border-[#E7ECE9] object-cover sm:h-28 sm:w-28"
+                          />
+                        )}
+
+                        {item.isAvailable ? (
+                          qty === 0 ? (
+                            <button
+                              type="button"
+                              onClick={() => addToCart(item)}
+                              aria-label={`Add ${item.name}`}
+                              className="inline-flex items-center gap-1 rounded-xl border border-[#163A2B] bg-white px-3 py-1.5 text-xs font-semibold text-[#163A2B] transition hover:bg-[#163A2B] hover:text-white"
+                            >
+                              <Plus className="h-3.5 w-3.5" />
+                              <span>Add</span>
+                            </button>
+                          ) : (
+                            <div className="inline-flex items-center gap-2 rounded-xl bg-[#163A2B] px-2 py-1 text-white">
+                              <button
+                                type="button"
+                                onClick={() => decrementCart(item.id)}
+                                aria-label={`Decrease ${item.name}`}
+                                className="rounded-lg p-1 hover:bg-white/15"
+                              >
+                                <Minus className="h-3.5 w-3.5" />
+                              </button>
+                              <span className="tabular-nums min-w-4 text-center text-xs font-bold">
+                                {qty}
+                              </span>
+                              <button
+                                type="button"
+                                onClick={() => addToCart(item)}
+                                aria-label={`Increase ${item.name}`}
+                                className="rounded-lg p-1 hover:bg-white/15"
+                              >
+                                <Plus className="h-3.5 w-3.5" />
+                              </button>
+                            </div>
+                          )
+                        ) : (
+                          <span className="text-xs font-medium text-stone-400">
+                            Unavailable
+                          </span>
+                        )}
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            </section>
+          ))
+        )}
+      </main>
+
+      {/* Floating Bottom Cart Bar */}
+      {totalCartCount > 0 && (
+        <div className="fixed inset-x-0 bottom-0 z-30 border-t border-[#E7ECE9] bg-white/95 p-4 backdrop-blur">
+          <div className="mx-auto max-w-2xl">
+            <button
+              type="button"
+              onClick={() => setIsCartOpen(true)}
+              className="flex w-full items-center justify-between rounded-2xl bg-[#163A2B] px-5 py-3.5 text-white shadow-lg transition hover:bg-[#1E4D39]"
+            >
+              <div className="flex items-center gap-3">
+                <span className="flex h-7 w-7 items-center justify-center rounded-lg bg-white/15 text-xs font-bold">
+                  {totalCartCount}
+                </span>
+                <span className="text-sm font-semibold">View Order</span>
+              </div>
+              <span className="tabular-nums text-sm font-bold">
+                {formatCents(totals.subtotalCents)}
+              </span>
+            </button>
+          </div>
+        </div>
+      )}
+
+      {/* Cart Drawer */}
+      {isCartOpen && (
+        <div className="fixed inset-0 z-50 flex items-end justify-center bg-black/40 sm:items-center">
+          <div className="max-h-[90vh] w-full max-w-lg overflow-y-auto rounded-t-3xl bg-white p-6 sm:rounded-3xl">
+            <div className="mb-4 flex items-center justify-between border-b border-[#E7ECE9] pb-3">
+              <div className="flex items-center gap-2">
+                <ShoppingBag className="h-5 w-5 text-[#163A2B]" />
+                <h2 className="font-display text-xl font-semibold text-[#1D2422]">
+                  Your Order · {table.name}
+                </h2>
+              </div>
+              <button
+                type="button"
+                onClick={() => setIsCartOpen(false)}
+                className="rounded-lg p-1.5 text-[#5A6560] hover:bg-[#FAFBF9]"
+              >
+                <X className="h-5 w-5" />
+              </button>
+            </div>
+
+            <div className="space-y-4">
+              {cartEntries.map((entry) => (
+                <div
+                  key={entry.item.id}
+                  className="rounded-xl border border-[#E7ECE9] bg-[#FAFBF9] p-3.5"
+                >
+                  <div className="flex items-center justify-between gap-3">
+                    <div>
+                      <p className="text-sm font-semibold text-[#1D2422]">
+                        {entry.item.name}
+                      </p>
+                      <p className="tabular-nums text-xs text-[#5A6560]">
+                        {formatCents(entry.item.priceCents)} each
+                      </p>
+                    </div>
+                    <div className="flex items-center gap-2">
+                      <button
+                        type="button"
+                        onClick={() => decrementCart(entry.item.id)}
+                        className="rounded-lg border border-[#E7ECE9] bg-white p-1.5 text-[#1D2422]"
+                      >
+                        <Minus className="h-3.5 w-3.5" />
+                      </button>
+                      <span className="tabular-nums min-w-5 text-center text-sm font-semibold">
+                        {entry.quantity}
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => addToCart(entry.item)}
+                        className="rounded-lg border border-[#E7ECE9] bg-white p-1.5 text-[#1D2422]"
+                      >
+                        <Plus className="h-3.5 w-3.5" />
+                      </button>
+                    </div>
+                  </div>
+                  <input
+                    type="text"
+                    value={entry.notes}
+                    onChange={(e) => updateItemNotes(entry.item.id, e.target.value)}
+                    placeholder="Add special note (e.g., no onions, extra spicy)..."
+                    className="mt-2.5 w-full rounded-lg border border-[#E7ECE9] bg-white px-2.5 py-1.5 text-xs text-[#1D2422] outline-none focus:border-[#163A2B]"
+                  />
+                </div>
+              ))}
+
+              <div>
+                <label className="mb-1 block text-xs font-medium text-[#5A6560]">
+                  Kitchen Note (Optional)
+                </label>
+                <textarea
+                  rows={2}
+                  value={orderNotes}
+                  onChange={(e) => setOrderNotes(e.target.value)}
+                  placeholder="Allergies, cutlery requests, or pacing..."
+                  className="w-full rounded-xl border border-[#E7ECE9] bg-[#FAFBF9] px-3 py-2 text-sm text-[#1D2422] outline-none focus:border-[#163A2B] focus:bg-white"
+                />
+              </div>
+
+              <div className="space-y-1.5 border-t border-[#E7ECE9] pt-3 text-sm">
+                <div className="flex justify-between text-[#5A6560]">
+                  <span>Subtotal</span>
+                  <span className="tabular-nums">{formatCents(totals.subtotalCents)}</span>
+                </div>
+                <div className="flex justify-between text-[#5A6560]">
+                  <span>Tax (8%)</span>
+                  <span className="tabular-nums">{formatCents(totals.taxCents)}</span>
+                </div>
+                <div className="flex justify-between text-base font-bold text-[#1D2422]">
+                  <span>Total (Pay at Counter)</span>
+                  <span className="tabular-nums text-[#163A2B]">
+                    {formatCents(totals.totalCents)}
+                  </span>
+                </div>
+              </div>
+
+              {submitError && (
+                <div className="rounded-xl border border-red-200 bg-red-50 px-3 py-2 text-xs text-red-700">
+                  {submitError}
+                </div>
+              )}
+
+              <button
+                type="button"
+                disabled={isSubmitting}
+                onClick={handlePlaceOrder}
+                className="w-full rounded-xl bg-[#163A2B] py-3.5 text-sm font-semibold text-white transition hover:bg-[#1E4D39] disabled:opacity-60"
+              >
+                {isSubmitting ? "Sending to Kitchen..." : "Place Order"}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* My Orders Drawer */}
+      {isOrdersOpen && (
+        <div className="fixed inset-0 z-50 flex items-end justify-center bg-black/40 sm:items-center">
+          <div className="max-h-[90vh] w-full max-w-lg overflow-y-auto rounded-t-3xl bg-white p-6 sm:rounded-3xl">
+            <div className="mb-4 flex items-center justify-between border-b border-[#E7ECE9] pb-3">
+              <div>
+                <h2 className="font-display text-xl font-semibold text-[#1D2422]">
+                  Table Orders · {table.name}
+                </h2>
+                <p className="text-xs text-[#5A6560]">
+                  Live kitchen status updates automatically
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => {
+                  setIsOrdersOpen(false);
+                  setJustPlacedOrderNumber("");
+                }}
+                className="rounded-lg p-1.5 text-[#5A6560] hover:bg-[#FAFBF9]"
+              >
+                <X className="h-5 w-5" />
+              </button>
+            </div>
+
+            {justPlacedOrderNumber && (
+              <div className="mb-4 flex items-center gap-2.5 rounded-xl border border-emerald-200 bg-emerald-50 p-3 text-xs text-emerald-800">
+                <Sparkles className="h-4 w-4 shrink-0" />
+                <span>
+                  Order <strong>{justPlacedOrderNumber}</strong> sent to the kitchen!
+                </span>
+              </div>
+            )}
+
+            {orders.length === 0 ? (
+              <div className="py-10 text-center text-sm text-[#5A6560]">
+                No orders placed for this table yet.
+              </div>
+            ) : (
+              <div className="space-y-4">
+                {orders.map((order) => {
+                  const meta = STATUS_META[order.status] ?? STATUS_META.PENDING;
+                  const StatusIcon = meta.icon;
+                  return (
+                    <div
+                      key={order.id}
+                      className="rounded-2xl border border-[#E7ECE9] bg-[#FAFBF9] p-4"
+                    >
+                      <div className="flex items-center justify-between gap-2">
+                        <div>
+                          <p className="text-sm font-bold text-[#1D2422]">
+                            {order.orderNumber}
+                          </p>
+                          <p className="text-xs text-[#5A6560]">
+                            {new Date(order.createdAt).toLocaleTimeString([], {
+                              hour: "2-digit",
+                              minute: "2-digit",
+                            })}
+                          </p>
+                        </div>
+                        <span
+                          className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-xs font-semibold ${meta.badgeClass}`}
+                        >
+                          <StatusIcon className="h-3.5 w-3.5" />
+                          <span>{meta.label}</span>
+                        </span>
+                      </div>
+
+                      <ul className="mt-3 space-y-1.5 border-t border-[#E7ECE9] pt-3 text-sm">
+                        {order.items.map((item) => (
+                          <li key={item.id} className="flex justify-between gap-2">
+                            <span className="text-[#1D2422]">
+                              {item.quantity}× {item.nameSnapshot}
+                              {item.notes && (
+                                <span className="block text-xs text-[#5A6560]">
+                                  Note: {item.notes}
+                                </span>
+                              )}
+                            </span>
+                            <span className="tabular-nums font-medium text-[#1D2422]">
+                              {formatCents(item.unitPriceCents * item.quantity)}
+                            </span>
+                          </li>
+                        ))}
+                      </ul>
+
+                      <div className="mt-3 flex justify-between border-t border-[#E7ECE9] pt-2.5 text-sm font-bold text-[#1D2422]">
+                        <span>Total (incl. tax)</span>
+                        <span className="tabular-nums text-[#163A2B]">
+                          {formatCents(order.totalCents)}
+                        </span>
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
