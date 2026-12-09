@@ -377,16 +377,16 @@ export function OwnerConsoleClient({ user }: { user: OwnerUser }) {
     <div className="min-h-screen bg-[#FAFBF9]">
       {/* Header */}
       <header className="sticky top-0 z-30 border-b border-[#E7ECE9] bg-white">
-        <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-4 px-4 py-3.5 sm:px-6">
-          <div className="flex items-center gap-3">
-            <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-[#163A2B] text-white">
+        <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-3 px-4 py-3 sm:px-6">
+          <div className="flex items-center gap-2.5">
+            <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-[#163A2B] text-white">
               <Store className="h-4 w-4" />
             </div>
-            <div>
-              <h1 className="font-display text-xl font-semibold text-[#1D2422]">
+            <div className="min-w-0">
+              <h1 className="font-display truncate text-lg font-semibold text-[#1D2422] sm:text-xl">
                 Owner Console
               </h1>
-              <p className="text-xs text-[#5A6560]">
+              <p className="truncate text-xs text-[#5A6560]">
                 Signed in as {user.name}
               </p>
             </div>
@@ -395,28 +395,29 @@ export function OwnerConsoleClient({ user }: { user: OwnerUser }) {
           <div className="flex items-center gap-2">
             <Link
               href="/staff"
-              className="inline-flex items-center gap-1.5 rounded-xl border border-[#E7ECE9] bg-[#FAFBF9] px-3 py-2 text-xs font-medium text-[#1D2422] hover:border-[#163A2B]"
+              className="inline-flex min-h-[40px] items-center gap-1.5 whitespace-nowrap rounded-xl border border-[#E7ECE9] bg-[#FAFBF9] px-3 py-2 text-xs font-medium text-[#1D2422] hover:border-[#163A2B]"
             >
-              <ClipboardList className="h-3.5 w-3.5 text-[#163A2B]" />
-              <span>Staff Workbench</span>
+              <ClipboardList className="h-3.5 w-3.5 shrink-0 text-[#163A2B]" />
+              <span className="sm:hidden">Staff</span>
+              <span className="hidden sm:inline">Staff Workbench</span>
             </Link>
             <button
               type="button"
               onClick={handleLogout}
-              className="inline-flex items-center gap-1.5 rounded-xl border border-[#E7ECE9] bg-white px-3 py-2 text-xs font-medium text-[#5A6560] hover:text-red-700"
+              className="inline-flex min-h-[40px] cursor-pointer items-center gap-1.5 whitespace-nowrap rounded-xl border border-[#E7ECE9] bg-white px-3 py-2 text-xs font-medium text-[#5A6560] hover:text-red-700"
             >
-              <LogOut className="h-3.5 w-3.5" />
+              <LogOut className="h-3.5 w-3.5 shrink-0" />
               <span>Sign Out</span>
             </button>
           </div>
         </div>
 
         {/* Tabs */}
-        <div className="mx-auto flex max-w-6xl gap-6 px-4 sm:px-6">
+        <div className="no-scrollbar mx-auto flex max-w-6xl gap-5 overflow-x-auto px-4 sm:px-6">
           <button
             type="button"
             onClick={() => setActiveTab("MENU")}
-            className={`border-b-2 py-2.5 text-sm font-semibold transition ${
+            className={`min-h-[44px] shrink-0 cursor-pointer whitespace-nowrap border-b-2 py-2.5 text-sm font-semibold transition ${
               activeTab === "MENU"
                 ? "border-[#163A2B] text-[#163A2B]"
                 : "border-transparent text-[#5A6560] hover:text-[#1D2422]"
@@ -427,7 +428,7 @@ export function OwnerConsoleClient({ user }: { user: OwnerUser }) {
           <button
             type="button"
             onClick={() => setActiveTab("TABLES")}
-            className={`border-b-2 py-2.5 text-sm font-semibold transition ${
+            className={`min-h-[44px] shrink-0 cursor-pointer whitespace-nowrap border-b-2 py-2.5 text-sm font-semibold transition ${
               activeTab === "TABLES"
                 ? "border-[#163A2B] text-[#163A2B]"
                 : "border-transparent text-[#5A6560] hover:text-[#1D2422]"
@@ -472,11 +473,11 @@ export function OwnerConsoleClient({ user }: { user: OwnerUser }) {
             {/* Categories Sidebar */}
             <aside className="space-y-4 rounded-2xl border border-[#E7ECE9] bg-white p-4 lg:col-span-1">
               <h2 className="text-sm font-semibold text-[#1D2422]">Categories</h2>
-              <div className="space-y-1">
+              <div className="space-y-1.5">
                 <button
                   type="button"
                   onClick={() => setSelectedCategoryId("ALL")}
-                  className={`flex w-full items-center justify-between rounded-xl px-3 py-2 text-left text-xs font-semibold ${
+                  className={`flex min-h-[40px] w-full cursor-pointer items-center justify-between rounded-xl px-3 py-2 text-left text-xs font-semibold ${
                     selectedCategoryId === "ALL"
                       ? "bg-[#163A2B] text-white"
                       : "text-[#5A6560] hover:bg-[#FAFBF9]"
@@ -488,7 +489,7 @@ export function OwnerConsoleClient({ user }: { user: OwnerUser }) {
                 {categories.map((cat) => (
                   <div
                     key={cat.id}
-                    className={`flex items-center justify-between rounded-xl px-3 py-2 text-xs font-semibold ${
+                    className={`flex min-h-[40px] items-center justify-between rounded-xl px-3 py-1.5 text-xs font-semibold ${
                       selectedCategoryId === cat.id
                         ? "bg-[#163A2B] text-white"
                         : "text-[#5A6560] hover:bg-[#FAFBF9]"
@@ -497,7 +498,7 @@ export function OwnerConsoleClient({ user }: { user: OwnerUser }) {
                     <button
                       type="button"
                       onClick={() => setSelectedCategoryId(cat.id)}
-                      className="flex-1 text-left"
+                      className="min-h-[32px] flex-1 cursor-pointer text-left"
                     >
                       {cat.name} ({cat.items.length})
                     </button>
@@ -506,7 +507,7 @@ export function OwnerConsoleClient({ user }: { user: OwnerUser }) {
                         type="button"
                         onClick={() => handleDeleteCategory(cat.id)}
                         title="Delete empty category"
-                        className="ml-2 opacity-70 hover:opacity-100"
+                        className="ml-2 inline-flex min-h-[32px] min-w-[32px] cursor-pointer items-center justify-center opacity-70 hover:opacity-100"
                       >
                         <Trash2 className="h-3.5 w-3.5" />
                       </button>
@@ -519,18 +520,18 @@ export function OwnerConsoleClient({ user }: { user: OwnerUser }) {
                 <label className="mb-1.5 block text-xs font-medium text-[#5A6560]">
                   New Category
                 </label>
-                <div className="flex gap-1.5">
+                <div className="flex gap-2">
                   <input
                     type="text"
                     value={newCategoryName}
                     onChange={(e) => setNewCategoryName(e.target.value)}
                     placeholder="e.g., Specials"
-                    className="min-w-0 flex-1 rounded-xl border border-[#E7ECE9] bg-[#FAFBF9] px-2.5 py-1.5 text-xs outline-none focus:border-[#163A2B]"
+                    className="min-h-[40px] min-w-0 flex-1 rounded-xl border border-[#E7ECE9] bg-[#FAFBF9] px-3 py-2 text-xs outline-none focus:border-[#163A2B]"
                   />
                   <button
                     type="submit"
                     disabled={isAddingCategory}
-                    className="rounded-xl bg-[#163A2B] px-3 py-1.5 text-xs font-semibold text-white hover:bg-[#1E4D39]"
+                    className="min-h-[40px] shrink-0 cursor-pointer rounded-xl bg-[#163A2B] px-4 py-2 text-xs font-semibold text-white hover:bg-[#1E4D39]"
                   >
                     Add
                   </button>
@@ -540,14 +541,14 @@ export function OwnerConsoleClient({ user }: { user: OwnerUser }) {
 
             {/* Dish List */}
             <section className="lg:col-span-3">
-              <div className="mb-4 flex items-center justify-between">
+              <div className="mb-4 flex items-center justify-between gap-3">
                 <h2 className="font-display text-2xl font-semibold text-[#1D2422]">
                   Menu Items
                 </h2>
                 <button
                   type="button"
                   onClick={openNewDishModal}
-                  className="inline-flex items-center gap-1.5 rounded-xl bg-[#163A2B] px-4 py-2 text-xs font-semibold text-white hover:bg-[#1E4D39]"
+                  className="inline-flex min-h-[40px] shrink-0 cursor-pointer items-center gap-1.5 whitespace-nowrap rounded-xl bg-[#163A2B] px-4 py-2 text-xs font-semibold text-white hover:bg-[#1E4D39]"
                 >
                   <Plus className="h-4 w-4" />
                   <span>Add Dish</span>
@@ -563,9 +564,9 @@ export function OwnerConsoleClient({ user }: { user: OwnerUser }) {
                   visibleItems.map((item) => (
                     <div
                       key={item.id}
-                      className="flex flex-wrap items-center justify-between gap-4 p-4"
+                      className="flex flex-col gap-3 p-4 sm:flex-row sm:items-center sm:justify-between sm:gap-4"
                     >
-                      <div className="flex min-w-0 flex-1 items-center gap-3.5">
+                      <div className="flex min-w-0 flex-1 items-start gap-3 sm:items-center sm:gap-3.5">
                         {item.imageUrl && (
                           <img
                             src={item.imageUrl}
@@ -574,11 +575,16 @@ export function OwnerConsoleClient({ user }: { user: OwnerUser }) {
                           />
                         )}
                         <div className="min-w-0 flex-1">
-                          <div className="flex flex-wrap items-center gap-2">
-                            <h3 className="text-sm font-semibold text-[#1D2422]">
+                          <div className="flex items-start justify-between gap-2">
+                            <h3 className="text-sm font-semibold leading-snug text-[#1D2422]">
                               {item.name}
                             </h3>
-                            <span className="rounded-md bg-[#FAFBF9] border border-[#E7ECE9] px-2 py-0.5 text-[11px] font-medium text-[#5A6560]">
+                            <span className="tabular-nums shrink-0 text-sm font-bold text-[#163A2B] sm:hidden">
+                              {formatCents(item.priceCents)}
+                            </span>
+                          </div>
+                          <div className="mt-1 flex flex-wrap items-center gap-1.5">
+                            <span className="rounded-md border border-[#E7ECE9] bg-[#FAFBF9] px-2 py-0.5 text-[11px] font-medium text-[#5A6560]">
                               {item.categoryName}
                             </span>
                             {!item.isAvailable && (
@@ -595,15 +601,15 @@ export function OwnerConsoleClient({ user }: { user: OwnerUser }) {
                         </div>
                       </div>
 
-                      <div className="flex items-center gap-3">
-                        <span className="tabular-nums text-sm font-bold text-[#163A2B]">
+                      <div className="flex items-center justify-between gap-2 sm:shrink-0 sm:justify-end sm:gap-3">
+                        <span className="tabular-nums hidden text-sm font-bold text-[#163A2B] sm:inline">
                           {formatCents(item.priceCents)}
                         </span>
 
                         <button
                           type="button"
                           onClick={() => handleToggleAvailability(item)}
-                          className={`rounded-xl border px-3 py-1.5 text-xs font-semibold transition ${
+                          className={`min-h-[40px] flex-1 cursor-pointer rounded-xl border px-3 py-2 text-xs font-semibold transition sm:flex-initial ${
                             item.isAvailable
                               ? "border-emerald-200 bg-emerald-50 text-emerald-700 hover:bg-emerald-100"
                               : "border-stone-300 bg-stone-100 text-stone-700 hover:bg-stone-200"
@@ -616,18 +622,18 @@ export function OwnerConsoleClient({ user }: { user: OwnerUser }) {
                           type="button"
                           onClick={() => openEditDishModal(item)}
                           aria-label={`Edit ${item.name}`}
-                          className="rounded-lg border border-[#E7ECE9] p-1.5 text-[#5A6560] hover:border-[#163A2B] hover:text-[#163A2B]"
+                          className="inline-flex min-h-[40px] min-w-[40px] cursor-pointer items-center justify-center rounded-lg border border-[#E7ECE9] text-[#5A6560] hover:border-[#163A2B] hover:text-[#163A2B]"
                         >
-                          <Pencil className="h-3.5 w-3.5" />
+                          <Pencil className="h-4 w-4" />
                         </button>
 
                         <button
                           type="button"
                           onClick={() => handleDeleteDish(item.id)}
                           aria-label={`Delete ${item.name}`}
-                          className="rounded-lg border border-[#E7ECE9] p-1.5 text-[#5A6560] hover:border-red-300 hover:text-red-700"
+                          className="inline-flex min-h-[40px] min-w-[40px] cursor-pointer items-center justify-center rounded-lg border border-[#E7ECE9] text-[#5A6560] hover:border-red-300 hover:text-red-700"
                         >
-                          <Trash2 className="h-3.5 w-3.5" />
+                          <Trash2 className="h-4 w-4" />
                         </button>
                       </div>
                     </div>
@@ -640,7 +646,7 @@ export function OwnerConsoleClient({ user }: { user: OwnerUser }) {
           <div className="space-y-8">
             {/* Temporary Online QR Codes Section */}
             <div>
-              <div className="mb-4 flex items-center justify-between">
+              <div className="mb-4 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
                 <div>
                   <h2 className="font-display text-2xl font-semibold text-[#1D2422]">
                     Temporary Online QR Codes
@@ -655,7 +661,7 @@ export function OwnerConsoleClient({ user }: { user: OwnerUser }) {
                     setOnlineQrError("");
                     setOnlineQrModalOpen(true);
                   }}
-                  className="inline-flex cursor-pointer items-center gap-1.5 rounded-xl bg-[#163A2B] px-4 py-2 text-xs font-semibold text-white hover:bg-[#1E4D39]"
+                  className="inline-flex min-h-[44px] w-full shrink-0 cursor-pointer items-center justify-center gap-1.5 whitespace-nowrap rounded-xl bg-[#163A2B] px-4 py-2 text-xs font-semibold text-white hover:bg-[#1E4D39] sm:w-auto"
                 >
                   <Plus className="h-4 w-4" />
                   <span>Issue Online QR</span>
@@ -700,11 +706,11 @@ export function OwnerConsoleClient({ user }: { user: OwnerUser }) {
                                 : ""}
                             </p>
                           </div>
-                          <div className="flex items-center gap-1.5">
+                          <div className="flex shrink-0 items-center gap-1.5">
                             <button
                               type="button"
                               onClick={() => handleToggleOnlineQrActive(qr)}
-                              className={`cursor-pointer rounded-full px-2.5 py-0.5 text-[11px] font-semibold ${
+                              className={`inline-flex min-h-[32px] cursor-pointer items-center rounded-full px-2.5 py-1 text-[11px] font-semibold ${
                                 isUsable
                                   ? "bg-emerald-50 text-emerald-700"
                                   : isUsedUp || isExpired
@@ -724,9 +730,9 @@ export function OwnerConsoleClient({ user }: { user: OwnerUser }) {
                               type="button"
                               aria-label={`Delete ${qr.label}`}
                               onClick={() => handleDeleteOnlineQr(qr.id)}
-                              className="cursor-pointer rounded-lg border border-[#E7ECE9] p-1 text-[#5A6560] hover:border-red-300 hover:text-red-700"
+                              className="inline-flex min-h-[36px] min-w-[36px] cursor-pointer items-center justify-center rounded-lg border border-[#E7ECE9] text-[#5A6560] hover:border-red-300 hover:text-red-700"
                             >
-                              <Trash2 className="h-3.5 w-3.5" />
+                              <Trash2 className="h-4 w-4" />
                             </button>
                           </div>
                         </div>
@@ -749,7 +755,7 @@ export function OwnerConsoleClient({ user }: { user: OwnerUser }) {
                                 setCopiedQrId(qr.id);
                                 setTimeout(() => setCopiedQrId(null), 2000);
                               }}
-                              className="inline-flex cursor-pointer items-center justify-center gap-1 rounded-xl border border-[#E7ECE9] bg-[#FAFBF9] px-3 py-2 text-xs font-semibold text-[#1D2422] hover:border-[#163A2B]"
+                              className="inline-flex min-h-[40px] cursor-pointer items-center justify-center gap-1 whitespace-nowrap rounded-xl border border-[#E7ECE9] bg-[#FAFBF9] px-3 py-2 text-xs font-semibold text-[#1D2422] hover:border-[#163A2B]"
                             >
                               {copiedQrId === qr.id ? (
                                 <>
@@ -769,7 +775,7 @@ export function OwnerConsoleClient({ user }: { user: OwnerUser }) {
                                 `online-${qr.code.toLowerCase()}-qr.png`
                               )
                             }
-                            className="inline-flex flex-1 cursor-pointer items-center justify-center gap-1.5 rounded-xl border border-[#E7ECE9] bg-white px-3 py-2 text-xs font-semibold text-[#1D2422] hover:border-[#163A2B]"
+                            className="inline-flex min-h-[40px] flex-1 cursor-pointer items-center justify-center gap-1.5 whitespace-nowrap rounded-xl border border-[#E7ECE9] bg-white px-3 py-2 text-xs font-semibold text-[#1D2422] hover:border-[#163A2B]"
                           >
                             <Download className="h-3.5 w-3.5" />
                             <span>Download PNG</span>
@@ -778,7 +784,7 @@ export function OwnerConsoleClient({ user }: { user: OwnerUser }) {
                             <Link
                               href={`/o/${encodeURIComponent(qr.token)}`}
                               target="_blank"
-                              className="inline-flex items-center justify-center gap-1 rounded-xl bg-[#163A2B] px-3 py-2 text-xs font-semibold text-white hover:bg-[#1E4D39]"
+                              className="inline-flex min-h-[40px] items-center justify-center gap-1 whitespace-nowrap rounded-xl bg-[#163A2B] px-3 py-2 text-xs font-semibold text-white hover:bg-[#1E4D39]"
                             >
                               <ExternalLink className="h-3.5 w-3.5" />
                               <span>Open</span>
@@ -792,19 +798,19 @@ export function OwnerConsoleClient({ user }: { user: OwnerUser }) {
               )}
             </div>
 
-            <div className="mb-5 flex items-center justify-between">
+            <div className="mb-5 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
               <div>
                 <h2 className="font-display text-2xl font-semibold text-[#1D2422]">
                   Dining Tables &amp; QR Codes
                 </h2>
                 <p className="text-xs text-[#5A6560]">
-                  Download or open each table&apos;s unique QR ordering link
+                  Download or open each table&apos;s permanent QR ordering link
                 </p>
               </div>
               <button
                 type="button"
                 onClick={() => setTableModalOpen(true)}
-                className="inline-flex items-center gap-1.5 rounded-xl bg-[#163A2B] px-4 py-2 text-xs font-semibold text-white hover:bg-[#1E4D39]"
+                className="inline-flex min-h-[44px] w-full shrink-0 cursor-pointer items-center justify-center gap-1.5 whitespace-nowrap rounded-xl bg-[#163A2B] px-4 py-2 text-xs font-semibold text-white hover:bg-[#1E4D39] sm:w-auto"
               >
                 <Plus className="h-4 w-4" />
                 <span>Add Table</span>
@@ -836,7 +842,7 @@ export function OwnerConsoleClient({ user }: { user: OwnerUser }) {
                     <button
                       type="button"
                       onClick={() => handleToggleTableActive(table)}
-                      className={`rounded-full px-2.5 py-0.5 text-[11px] font-semibold ${
+                      className={`inline-flex min-h-[32px] cursor-pointer items-center rounded-full px-3 py-1 text-[11px] font-semibold ${
                         table.isActive
                           ? "bg-emerald-50 text-emerald-700"
                           : "bg-stone-100 text-stone-600"
@@ -863,7 +869,7 @@ export function OwnerConsoleClient({ user }: { user: OwnerUser }) {
                           `table-${table.code}-qr.png`
                         )
                       }
-                      className="inline-flex flex-1 cursor-pointer items-center justify-center gap-1.5 rounded-xl border border-[#E7ECE9] bg-white px-3 py-2 text-xs font-semibold text-[#1D2422] hover:border-[#163A2B]"
+                      className="inline-flex min-h-[40px] flex-1 cursor-pointer items-center justify-center gap-1.5 whitespace-nowrap rounded-xl border border-[#E7ECE9] bg-white px-3 py-2 text-xs font-semibold text-[#1D2422] hover:border-[#163A2B]"
                     >
                       <Download className="h-3.5 w-3.5" />
                       <span>Download PNG</span>
@@ -872,7 +878,7 @@ export function OwnerConsoleClient({ user }: { user: OwnerUser }) {
                       <Link
                         href={`/t/${encodeURIComponent(table.qrToken)}`}
                         target="_blank"
-                        className="inline-flex items-center justify-center gap-1.5 rounded-xl bg-[#163A2B] px-3 py-2 text-xs font-semibold text-white hover:bg-[#1E4D39]"
+                        className="inline-flex min-h-[40px] items-center justify-center gap-1.5 whitespace-nowrap rounded-xl bg-[#163A2B] px-3 py-2 text-xs font-semibold text-white hover:bg-[#1E4D39]"
                       >
                         <ExternalLink className="h-3.5 w-3.5" />
                         <span>Open</span>
@@ -889,15 +895,16 @@ export function OwnerConsoleClient({ user }: { user: OwnerUser }) {
       {/* Add/Edit Dish Modal */}
       {dishModalOpen && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4">
-          <div className="w-full max-w-md rounded-2xl bg-white p-6 shadow-xl">
+          <div className="max-h-[90vh] w-full max-w-md overflow-y-auto rounded-2xl bg-white p-5 shadow-xl sm:p-6">
             <div className="mb-4 flex items-center justify-between border-b border-[#E7ECE9] pb-3">
               <h2 className="font-display text-xl font-semibold text-[#1D2422]">
                 {editingDish ? "Edit Dish" : "Add New Dish"}
               </h2>
               <button
                 type="button"
+                aria-label="Close dish modal"
                 onClick={() => setDishModalOpen(false)}
-                className="rounded-lg p-1 text-[#5A6560]"
+                className="inline-flex min-h-[40px] min-w-[40px] cursor-pointer items-center justify-center rounded-lg text-[#5A6560] hover:bg-[#FAFBF9]"
               >
                 <X className="h-5 w-5" />
               </button>
@@ -1031,7 +1038,7 @@ export function OwnerConsoleClient({ user }: { user: OwnerUser }) {
       {/* Add Table Modal */}
       {tableModalOpen && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4">
-          <div className="w-full max-w-sm rounded-2xl bg-white p-6 shadow-xl">
+          <div className="max-h-[90vh] w-full max-w-sm overflow-y-auto rounded-2xl bg-white p-5 shadow-xl sm:p-6">
             <div className="mb-4 flex items-center justify-between border-b border-[#E7ECE9] pb-3">
               <div className="flex items-center gap-2">
                 <QrCode className="h-5 w-5 text-[#163A2B]" />
@@ -1041,8 +1048,9 @@ export function OwnerConsoleClient({ user }: { user: OwnerUser }) {
               </div>
               <button
                 type="button"
+                aria-label="Close table modal"
                 onClick={() => setTableModalOpen(false)}
-                className="rounded-lg p-1 text-[#5A6560]"
+                className="inline-flex min-h-[40px] min-w-[40px] cursor-pointer items-center justify-center rounded-lg text-[#5A6560] hover:bg-[#FAFBF9]"
               >
                 <X className="h-5 w-5" />
               </button>
@@ -1117,15 +1125,16 @@ export function OwnerConsoleClient({ user }: { user: OwnerUser }) {
       {/* New Labeled Online QR Modal */}
       {onlineQrModalOpen && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4">
-          <div className="w-full max-w-sm rounded-2xl bg-white p-6 shadow-xl">
+          <div className="max-h-[90vh] w-full max-w-sm overflow-y-auto rounded-2xl bg-white p-5 shadow-xl sm:p-6">
             <div className="mb-4 flex items-center justify-between border-b border-[#E7ECE9] pb-3">
               <h2 className="font-display text-xl font-semibold text-[#1D2422]">
-                Add Labeled Online QR
+                Issue Online QR
               </h2>
               <button
                 type="button"
+                aria-label="Close online QR modal"
                 onClick={() => setOnlineQrModalOpen(false)}
-                className="rounded-lg p-1 text-[#5A6560] hover:bg-[#FAFBF9]"
+                className="inline-flex min-h-[40px] min-w-[40px] cursor-pointer items-center justify-center rounded-lg text-[#5A6560] hover:bg-[#FAFBF9]"
               >
                 <X className="h-5 w-5" />
               </button>
@@ -1144,11 +1153,11 @@ export function OwnerConsoleClient({ user }: { user: OwnerUser }) {
                     setOnlineQrForm({ ...onlineQrForm, label: e.target.value })
                   }
                   placeholder="e.g., Customer Order, VIP Takeout"
-                  className="w-full rounded-xl border border-[#E7ECE9] bg-[#FAFBF9] px-3 py-2 text-sm outline-none focus:border-[#163A2B]"
+                  className="min-h-[44px] w-full rounded-xl border border-[#E7ECE9] bg-[#FAFBF9] px-3 py-2 text-sm outline-none focus:border-[#163A2B]"
                 />
               </div>
 
-              <div className="grid grid-cols-2 gap-3">
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                 <div>
                   <label className="mb-1 block text-xs font-medium text-[#1D2422]">
                     Expires After

@@ -449,56 +449,57 @@ export function CustomerMenuClient({
     <div className="min-h-screen bg-[#FAFBF9] pb-28">
       {/* Top Restaurant Header */}
       <header className="sticky top-0 z-30 border-b border-[#E7ECE9] bg-white/95 backdrop-blur">
-        <div className="mx-auto flex max-w-2xl items-center justify-between px-4 py-3.5">
-          <div>
-            <div className="flex items-center gap-2">
-              <span className="font-display text-xl font-semibold text-[#1D2422]">
-                {isOnline ? "Order Online" : "Menu"}
-              </span>
-              {isOnline ? (
-                <>
-                  <span className="rounded-full bg-[#EEF4F0] px-2.5 py-0.5 text-xs font-semibold text-[#163A2B]">
-                    {onlineFulfillment === "PICKUP" ? "Pickup" : "Delivery"}
-                  </span>
-                  {onlineLabel && (
-                    <span className="rounded-full bg-amber-50 px-2.5 py-0.5 text-[11px] font-semibold text-[#B87D2B]">
-                      {onlineLabel}
-                    </span>
-                  )}
-                </>
-              ) : (
-                <span className="rounded-full bg-[#EEF4F0] px-2.5 py-0.5 text-xs font-semibold text-[#163A2B]">
-                  {table?.name}
+        <div className="mx-auto max-w-2xl px-4 py-3">
+          <div className="flex items-center justify-between gap-2">
+            <h1 className="font-display truncate text-xl font-semibold text-[#1D2422]">
+              {isOnline ? "Order Online" : "Menu"}
+            </h1>
+
+            <button
+              type="button"
+              onClick={() => setIsOrdersOpen(true)}
+              className="relative inline-flex min-h-[44px] shrink-0 cursor-pointer items-center gap-1.5 whitespace-nowrap rounded-xl border border-[#E7ECE9] bg-[#FAFBF9] px-3 py-2 text-xs font-semibold text-[#1D2422] transition hover:border-[#163A2B] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#163A2B]"
+            >
+              <Clock className="h-4 w-4 shrink-0 text-[#163A2B]" />
+              <span>My Orders</span>
+              {activeOrderCount > 0 && (
+                <span className="inline-flex h-5 min-w-5 items-center justify-center rounded-full bg-[#B87D2B] px-1.5 text-[11px] font-bold text-white">
+                  {activeOrderCount}
                 </span>
               )}
-            </div>
-            <p className="mt-0.5 text-xs text-[#5A6560]">
-              {isOnline
-                ? onlineFulfillment === "PICKUP"
-                  ? "Order ahead & skip the wait · Ready in ~15-20 mins"
-                  : "Freshly prepared & delivered to your door · ~30-40 mins"
-                : "Browse menu & order directly to your table"}
-            </p>
+            </button>
           </div>
 
-          <button
-            type="button"
-            onClick={() => setIsOrdersOpen(true)}
-            className="relative inline-flex min-h-[44px] cursor-pointer items-center gap-1.5 rounded-xl border border-[#E7ECE9] bg-[#FAFBF9] px-3.5 py-2 text-xs font-semibold text-[#1D2422] transition hover:border-[#163A2B] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#163A2B]"
-          >
-            <Clock className="h-4 w-4 text-[#163A2B]" />
-            <span>My Orders</span>
-            {activeOrderCount > 0 && (
-              <span className="inline-flex h-5 min-w-5 items-center justify-center rounded-full bg-[#B87D2B] px-1.5 text-[11px] font-bold text-white">
-                {activeOrderCount}
+          <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
+            {isOnline ? (
+              <>
+                <span className="rounded-full bg-[#EEF4F0] px-2.5 py-0.5 text-[11px] font-semibold text-[#163A2B]">
+                  {onlineFulfillment === "PICKUP" ? "Pickup" : "Delivery"}
+                </span>
+                {onlineLabel && (
+                  <span className="rounded-full bg-amber-50 px-2.5 py-0.5 text-[11px] font-semibold text-[#B87D2B]">
+                    {onlineLabel}
+                  </span>
+                )}
+              </>
+            ) : (
+              <span className="rounded-full bg-[#EEF4F0] px-2.5 py-0.5 text-[11px] font-semibold text-[#163A2B]">
+                {table?.name}
               </span>
             )}
-          </button>
+            <p className="text-xs text-[#5A6560]">
+              {isOnline
+                ? onlineFulfillment === "PICKUP"
+                  ? "Ready in ~15–20 mins"
+                  : "Delivered in ~30–40 mins"
+                : "Order directly to your table"}
+            </p>
+          </div>
         </div>
 
         {/* Online Fulfillment Mode Switcher */}
         {isOnline && (
-          <div className="mx-auto max-w-2xl px-4 pb-3">
+          <div className="mx-auto max-w-2xl px-4 pb-2.5">
             <div
               role="group"
               aria-label="Order fulfillment method"
@@ -513,7 +514,7 @@ export function CustomerMenuClient({
                     : "text-[#5A6560] hover:text-[#1D2422]"
                 }`}
               >
-                <Store className="h-4 w-4" />
+                <Store className="h-4 w-4 shrink-0" />
                 <span>Self Pickup</span>
               </button>
               <button
@@ -525,7 +526,7 @@ export function CustomerMenuClient({
                     : "text-[#5A6560] hover:text-[#1D2422]"
                 }`}
               >
-                <Truck className="h-4 w-4" />
+                <Truck className="h-4 w-4 shrink-0" />
                 <span>Delivery (Free)</span>
               </button>
             </div>
@@ -540,38 +541,44 @@ export function CustomerMenuClient({
               type="text"
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
-              placeholder="Search dishes, ingredients, or dietary tags..."
-              className="w-full rounded-xl border border-[#E7ECE9] bg-[#FAFBF9] py-2 pl-9 pr-3 text-sm text-[#1D2422] outline-none transition focus:border-[#163A2B] focus:bg-white"
+              placeholder="Search dishes or tags..."
+              className="min-h-[44px] w-full rounded-xl border border-[#E7ECE9] bg-[#FAFBF9] py-2.5 pl-9 pr-3 text-sm text-[#1D2422] outline-none transition focus:border-[#163A2B] focus:bg-white"
             />
           </div>
 
           {!searchQuery && (
-            <div className="flex gap-2 overflow-x-auto pb-1">
-              <button
-                type="button"
-                onClick={() => setActiveCategoryId("ALL")}
-                className={`shrink-0 rounded-full px-3.5 py-1.5 text-xs font-medium transition ${
-                  activeCategoryId === "ALL"
-                    ? "bg-[#163A2B] text-white"
-                    : "border border-[#E7ECE9] bg-white text-[#5A6560] hover:text-[#1D2422]"
-                }`}
-              >
-                All
-              </button>
-              {categories.map((cat) => (
+            <div className="relative">
+              <div className="no-scrollbar -mx-4 flex gap-2 overflow-x-auto px-4 pb-0.5">
                 <button
-                  key={cat.id}
                   type="button"
-                  onClick={() => setActiveCategoryId(cat.id)}
-                  className={`shrink-0 rounded-full px-3.5 py-1.5 text-xs font-medium transition ${
-                    activeCategoryId === cat.id
+                  onClick={() => setActiveCategoryId("ALL")}
+                  className={`min-h-[40px] shrink-0 cursor-pointer rounded-full px-4 py-2 text-xs font-medium transition ${
+                    activeCategoryId === "ALL"
                       ? "bg-[#163A2B] text-white"
                       : "border border-[#E7ECE9] bg-white text-[#5A6560] hover:text-[#1D2422]"
                   }`}
                 >
-                  {cat.name}
+                  All
                 </button>
-              ))}
+                {categories.map((cat) => (
+                  <button
+                    key={cat.id}
+                    type="button"
+                    onClick={() => setActiveCategoryId(cat.id)}
+                    className={`min-h-[40px] shrink-0 cursor-pointer rounded-full px-4 py-2 text-xs font-medium transition ${
+                      activeCategoryId === cat.id
+                        ? "bg-[#163A2B] text-white"
+                        : "border border-[#E7ECE9] bg-white text-[#5A6560] hover:text-[#1D2422]"
+                    }`}
+                  >
+                    {cat.name}
+                  </button>
+                ))}
+              </div>
+              <div
+                aria-hidden="true"
+                className="pointer-events-none absolute inset-y-0 -right-4 w-8 bg-gradient-to-l from-white via-white/70 to-transparent sm:hidden"
+              />
             </div>
           )}
         </div>
@@ -638,12 +645,12 @@ export function CustomerMenuClient({
                         </p>
                       </div>
 
-                      <div className="flex shrink-0 flex-col items-end gap-2">
+                      <div className="flex shrink-0 flex-col items-end gap-2.5">
                         {item.imageUrl && (
                           <img
                             src={item.imageUrl}
                             alt={item.name}
-                            className="h-24 w-24 rounded-xl border border-[#E7ECE9] object-cover sm:h-28 sm:w-28"
+                            className="h-20 w-20 rounded-xl border border-[#E7ECE9] object-cover sm:h-28 sm:w-28"
                           />
                         )}
 
@@ -653,31 +660,31 @@ export function CustomerMenuClient({
                               type="button"
                               onClick={() => addToCart(item)}
                               aria-label={`Add ${item.name}`}
-                              className="inline-flex items-center gap-1 rounded-xl border border-[#163A2B] bg-white px-3 py-1.5 text-xs font-semibold text-[#163A2B] transition hover:bg-[#163A2B] hover:text-white"
+                              className="inline-flex min-h-[40px] min-w-[78px] cursor-pointer items-center justify-center gap-1.5 rounded-xl border border-[#163A2B] bg-white px-3.5 py-2 text-xs font-semibold text-[#163A2B] transition hover:bg-[#163A2B] hover:text-white"
                             >
                               <Plus className="h-3.5 w-3.5" />
                               <span>Add</span>
                             </button>
                           ) : (
-                            <div className="inline-flex items-center gap-2 rounded-xl bg-[#163A2B] px-2 py-1 text-white">
+                            <div className="inline-flex items-center gap-1 rounded-xl bg-[#163A2B] p-1 text-white">
                               <button
                                 type="button"
                                 onClick={() => decrementCart(item.id)}
                                 aria-label={`Decrease ${item.name}`}
-                                className="rounded-lg p-1 hover:bg-white/15"
+                                className="inline-flex min-h-[38px] min-w-[38px] cursor-pointer items-center justify-center rounded-lg hover:bg-white/15"
                               >
-                                <Minus className="h-3.5 w-3.5" />
+                                <Minus className="h-4 w-4" />
                               </button>
-                              <span className="tabular-nums min-w-4 text-center text-xs font-bold">
+                              <span className="tabular-nums min-w-5 text-center text-xs font-bold">
                                 {qty}
                               </span>
                               <button
                                 type="button"
                                 onClick={() => addToCart(item)}
                                 aria-label={`Increase ${item.name}`}
-                                className="rounded-lg p-1 hover:bg-white/15"
+                                className="inline-flex min-h-[38px] min-w-[38px] cursor-pointer items-center justify-center rounded-lg hover:bg-white/15"
                               >
-                                <Plus className="h-3.5 w-3.5" />
+                                <Plus className="h-4 w-4" />
                               </button>
                             </div>
                           )
@@ -722,7 +729,7 @@ export function CustomerMenuClient({
       {/* Cart Drawer */}
       {isCartOpen && (
         <div className="fixed inset-0 z-50 flex items-end justify-center bg-black/40 sm:items-center">
-          <div className="max-h-[90vh] w-full max-w-lg overflow-y-auto rounded-t-3xl bg-white p-6 sm:rounded-3xl">
+          <div className="max-h-[90vh] w-full max-w-lg overflow-y-auto rounded-t-3xl bg-white p-4 sm:rounded-3xl sm:p-6">
             <div className="mb-4 flex items-center justify-between border-b border-[#E7ECE9] pb-3">
               <div className="flex items-center gap-2">
                 <ShoppingBag className="h-5 w-5 text-[#163A2B]" />
@@ -754,7 +761,7 @@ export function CustomerMenuClient({
                         deliveryAddress: undefined,
                       }));
                     }}
-                    className={`inline-flex min-h-[40px] cursor-pointer items-center justify-center gap-1.5 rounded-lg text-xs font-semibold transition ${
+                    className={`inline-flex min-h-[44px] cursor-pointer items-center justify-center gap-1.5 rounded-lg text-xs font-semibold transition ${
                       onlineFulfillment === "PICKUP"
                         ? "bg-[#163A2B] text-white"
                         : "text-[#5A6560] hover:text-[#1D2422]"
@@ -766,7 +773,7 @@ export function CustomerMenuClient({
                   <button
                     type="button"
                     onClick={() => setOnlineFulfillment("DELIVERY")}
-                    className={`inline-flex min-h-[40px] cursor-pointer items-center justify-center gap-1.5 rounded-lg text-xs font-semibold transition ${
+                    className={`inline-flex min-h-[44px] cursor-pointer items-center justify-center gap-1.5 rounded-lg text-xs font-semibold transition ${
                       onlineFulfillment === "DELIVERY"
                         ? "bg-[#163A2B] text-white"
                         : "text-[#5A6560] hover:text-[#1D2422]"
@@ -790,29 +797,29 @@ export function CustomerMenuClient({
                       <AlertCircle className="h-4 w-4 shrink-0" />
                       <span>Please check the following before placing your order:</span>
                     </div>
-                    <ul className="mt-1.5 list-disc space-y-0.5 pl-5">
+                    <ul className="mt-1.5 list-disc space-y-1 pl-5">
                       {fieldErrors.customerName && (
                         <li>
-                          <a href="#online-customer-name" className="underline">
+                          <a href="#online-customer-name" className="inline-block py-1 underline">
                             {fieldErrors.customerName}
                           </a>
                         </li>
                       )}
                       {fieldErrors.customerPhone && (
                         <li>
-                          <a href="#online-customer-phone" className="underline">
+                          <a href="#online-customer-phone" className="inline-block py-1 underline">
                             {fieldErrors.customerPhone}
                           </a>
                         </li>
                       )}
                       {fieldErrors.deliveryAddress && (
                         <li>
-                          <a href="#online-delivery-address" className="underline">
+                          <a href="#online-delivery-address" className="inline-block py-1 underline">
                             {fieldErrors.deliveryAddress}
                           </a>
                         </li>
                       )}
-                      {submitError && <li>{submitError}</li>}
+                      {submitError && <li className="py-1">{submitError}</li>}
                     </ul>
                   </div>
                 )}
@@ -823,7 +830,7 @@ export function CustomerMenuClient({
                   className="rounded-xl border border-[#E7ECE9] bg-[#FAFBF9] p-3.5"
                 >
                   <div className="flex items-center justify-between gap-3">
-                    <div>
+                    <div className="min-w-0">
                       <p className="text-sm font-semibold text-[#1D2422]">
                         {entry.item.name}
                       </p>
@@ -831,14 +838,14 @@ export function CustomerMenuClient({
                         {formatCents(entry.item.priceCents)} each
                       </p>
                     </div>
-                    <div className="flex items-center gap-2">
+                    <div className="flex shrink-0 items-center gap-2">
                       <button
                         type="button"
                         aria-label={`Decrease ${entry.item.name}`}
                         onClick={() => decrementCart(entry.item.id)}
-                        className="cursor-pointer rounded-lg border border-[#E7ECE9] bg-white p-2 text-[#1D2422]"
+                        className="inline-flex min-h-[40px] min-w-[40px] cursor-pointer items-center justify-center rounded-lg border border-[#E7ECE9] bg-white text-[#1D2422]"
                       >
-                        <Minus className="h-3.5 w-3.5" />
+                        <Minus className="h-4 w-4" />
                       </button>
                       <span className="tabular-nums min-w-5 text-center text-sm font-semibold">
                         {entry.quantity}
@@ -847,9 +854,9 @@ export function CustomerMenuClient({
                         type="button"
                         aria-label={`Increase ${entry.item.name}`}
                         onClick={() => addToCart(entry.item)}
-                        className="cursor-pointer rounded-lg border border-[#E7ECE9] bg-white p-2 text-[#1D2422]"
+                        className="inline-flex min-h-[40px] min-w-[40px] cursor-pointer items-center justify-center rounded-lg border border-[#E7ECE9] bg-white text-[#1D2422]"
                       >
-                        <Plus className="h-3.5 w-3.5" />
+                        <Plus className="h-4 w-4" />
                       </button>
                     </div>
                   </div>
@@ -857,14 +864,14 @@ export function CustomerMenuClient({
                     type="text"
                     value={entry.notes}
                     onChange={(e) => updateItemNotes(entry.item.id, e.target.value)}
-                    placeholder="Add special note (e.g., no onions, extra spicy)..."
-                    className="mt-2.5 w-full rounded-lg border border-[#E7ECE9] bg-white px-2.5 py-1.5 text-xs text-[#1D2422] outline-none focus:border-[#163A2B]"
+                    placeholder="Special note (e.g., no onions)..."
+                    className="mt-2.5 min-h-[40px] w-full rounded-lg border border-[#E7ECE9] bg-white px-3 py-2 text-xs text-[#1D2422] outline-none focus:border-[#163A2B]"
                   />
                 </div>
               ))}
 
               {isOnline && (
-                <div className="space-y-3 rounded-2xl border border-[#E7ECE9] bg-[#FAFBF9] p-4">
+                <div className="space-y-3 rounded-2xl border border-[#E7ECE9] bg-[#FAFBF9] p-3.5 sm:p-4">
                   <p className="text-xs font-semibold uppercase tracking-wide text-[#5A6560]">
                     Contact &amp; {onlineFulfillment === "PICKUP" ? "Pickup" : "Delivery"} Details
                   </p>
@@ -884,7 +891,7 @@ export function CustomerMenuClient({
                       onChange={(e) => setCustomerName(e.target.value)}
                       onBlur={(e) => handleFieldBlur("customerName", e.target.value)}
                       placeholder="e.g., Alex Chen"
-                      className={`w-full rounded-xl border bg-white px-3 py-2.5 text-sm text-[#1D2422] outline-none transition ${
+                      className={`min-h-[44px] w-full rounded-xl border bg-white px-3 py-2.5 text-sm text-[#1D2422] outline-none transition ${
                         fieldErrors.customerName
                           ? "border-red-400 focus:border-red-500"
                           : "border-[#E7ECE9] focus:border-[#163A2B]"
@@ -912,7 +919,7 @@ export function CustomerMenuClient({
                       onChange={(e) => setCustomerPhone(e.target.value)}
                       onBlur={(e) => handleFieldBlur("customerPhone", e.target.value)}
                       placeholder="e.g., (555) 234-5678"
-                      className={`w-full rounded-xl border bg-white px-3 py-2.5 text-sm text-[#1D2422] outline-none transition ${
+                      className={`min-h-[44px] w-full rounded-xl border bg-white px-3 py-2.5 text-sm text-[#1D2422] outline-none transition ${
                         fieldErrors.customerPhone
                           ? "border-red-400 focus:border-red-500"
                           : "border-[#E7ECE9] focus:border-[#163A2B]"
@@ -938,7 +945,7 @@ export function CustomerMenuClient({
                         id="online-pickup-time"
                         value={pickupTime}
                         onChange={(e) => setPickupTime(e.target.value)}
-                        className="w-full rounded-xl border border-[#E7ECE9] bg-white px-3 py-2.5 text-sm text-[#1D2422] outline-none focus:border-[#163A2B]"
+                        className="min-h-[44px] w-full rounded-xl border border-[#E7ECE9] bg-white px-3 py-2.5 text-sm text-[#1D2422] outline-none focus:border-[#163A2B]"
                       >
                         <option value="ASAP (15-20 mins)">ASAP (15-20 mins)</option>
                         <option value="In 30 mins">In 30 mins</option>
@@ -957,14 +964,14 @@ export function CustomerMenuClient({
                       </label>
                       <textarea
                         id="online-delivery-address"
-                        rows={2}
+                        rows={3}
                         value={deliveryAddress}
                         onChange={(e) => setDeliveryAddress(e.target.value)}
                         onBlur={(e) =>
                           handleFieldBlur("deliveryAddress", e.target.value)
                         }
-                        placeholder="Street address, apartment/suite, and drop-off instructions..."
-                        className={`w-full rounded-xl border bg-white px-3 py-2 text-sm text-[#1D2422] outline-none transition ${
+                        placeholder="Street, apt/suite & drop-off notes..."
+                        className={`min-h-[76px] w-full rounded-xl border bg-white px-3 py-2.5 text-sm text-[#1D2422] outline-none transition ${
                           fieldErrors.deliveryAddress
                             ? "border-red-400 focus:border-red-500"
                             : "border-[#E7ECE9] focus:border-[#163A2B]"

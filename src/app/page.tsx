@@ -16,7 +16,7 @@ export default function HomePage() {
           </div>
           <Link
             href="/login"
-            className="inline-flex items-center justify-center gap-2 rounded-xl bg-[#163A2B] px-5 py-3 text-sm font-medium text-white transition hover:bg-[#1E4D39]"
+            className="inline-flex min-h-[44px] items-center justify-center gap-2 rounded-xl bg-[#163A2B] px-5 py-3 text-sm font-medium text-white transition hover:bg-[#1E4D39]"
           >
             <span>Team Sign In</span>
             <ArrowRight className="h-4 w-4" />
@@ -54,7 +54,7 @@ export default function HomePage() {
             </div>
             <Link
               href="/staff"
-              className="mt-6 inline-flex items-center justify-between rounded-xl bg-[#163A2B] px-4 py-2.5 text-sm font-medium text-white transition hover:bg-[#1E4D39]"
+              className="mt-6 inline-flex min-h-[44px] items-center justify-between rounded-xl bg-[#163A2B] px-4 py-2.5 text-sm font-medium text-white transition hover:bg-[#1E4D39]"
             >
               <span>Open Staff Portal</span>
               <ArrowRight className="h-4 w-4" />
@@ -74,7 +74,7 @@ export default function HomePage() {
             </div>
             <Link
               href="/owner"
-              className="mt-6 inline-flex items-center justify-between rounded-xl bg-[#163A2B] px-4 py-2.5 text-sm font-medium text-white transition hover:bg-[#1E4D39]"
+              className="mt-6 inline-flex min-h-[44px] items-center justify-between rounded-xl bg-[#163A2B] px-4 py-2.5 text-sm font-medium text-white transition hover:bg-[#1E4D39]"
             >
               <span>Open Owner Console</span>
               <ArrowRight className="h-4 w-4" />

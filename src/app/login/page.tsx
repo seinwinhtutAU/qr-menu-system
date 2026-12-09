@@ -48,7 +48,7 @@ export default function LoginPage() {
       <div className="w-full max-w-md">
         <Link
           href="/"
-          className="mb-6 inline-flex items-center gap-1.5 text-sm font-medium text-[#5A6560] transition hover:text-[#163A2B]"
+          className="mb-4 inline-flex min-h-[44px] items-center gap-1.5 py-2 text-sm font-medium text-[#5A6560] transition hover:text-[#163A2B]"
         >
           <ArrowLeft className="h-4 w-4" />
           <span>Back to Home</span>
@@ -84,7 +84,7 @@ export default function LoginPage() {
                 value={username}
                 onChange={(e) => setUsername(e.target.value)}
                 placeholder="Enter username"
-                className="w-full rounded-xl border border-[#E7ECE9] bg-[#FAFBF9] px-3.5 py-2.5 text-sm text-[#1D2422] outline-none transition focus:border-[#163A2B] focus:bg-white"
+                className="min-h-[44px] w-full rounded-xl border border-[#E7ECE9] bg-[#FAFBF9] px-3.5 py-2.5 text-sm text-[#1D2422] outline-none transition focus:border-[#163A2B] focus:bg-white"
               />
             </div>
 
@@ -102,7 +102,7 @@ export default function LoginPage() {
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
                 placeholder="Enter password"
-                className="w-full rounded-xl border border-[#E7ECE9] bg-[#FAFBF9] px-3.5 py-2.5 text-sm text-[#1D2422] outline-none transition focus:border-[#163A2B] focus:bg-white"
+                className="min-h-[44px] w-full rounded-xl border border-[#E7ECE9] bg-[#FAFBF9] px-3.5 py-2.5 text-sm text-[#1D2422] outline-none transition focus:border-[#163A2B] focus:bg-white"
               />
             </div>
 

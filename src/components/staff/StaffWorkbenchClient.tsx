@@ -268,16 +268,16 @@ export function StaffWorkbenchClient({ user }: { user: StaffUser }) {
     <div className="min-h-screen bg-[#FAFBF9]">
       {/* Top Bar */}
       <header className="no-print sticky top-0 z-30 border-b border-[#E7ECE9] bg-white">
-        <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-4 px-4 py-3.5 sm:px-6">
-          <div className="flex items-center gap-3">
-            <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-[#163A2B] text-white">
+        <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-3 px-4 py-3 sm:px-6">
+          <div className="flex items-center gap-2.5">
+            <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-[#163A2B] text-white">
               <Utensils className="h-4 w-4" />
             </div>
-            <div>
-              <h1 className="font-display text-xl font-semibold text-[#1D2422]">
+            <div className="min-w-0">
+              <h1 className="font-display truncate text-lg font-semibold text-[#1D2422] sm:text-xl">
                 Staff Workbench
               </h1>
-              <p className="text-xs text-[#5A6560]">
+              <p className="truncate text-xs text-[#5A6560]">
                 Signed in as {user.name}
               </p>
             </div>
@@ -287,39 +287,40 @@ export function StaffWorkbenchClient({ user }: { user: StaffUser }) {
             {user.role === "OWNER" && (
               <Link
                 href="/owner"
-                className="inline-flex items-center gap-1.5 rounded-xl border border-[#E7ECE9] bg-[#FAFBF9] px-3 py-2 text-xs font-medium text-[#1D2422] hover:border-[#163A2B]"
+                className="inline-flex min-h-[40px] items-center gap-1.5 whitespace-nowrap rounded-xl border border-[#E7ECE9] bg-[#FAFBF9] px-3 py-2 text-xs font-medium text-[#1D2422] hover:border-[#163A2B]"
               >
-                <Store className="h-3.5 w-3.5 text-[#163A2B]" />
-                <span>Owner Console</span>
+                <Store className="h-3.5 w-3.5 shrink-0 text-[#163A2B]" />
+                <span className="sm:hidden">Owner</span>
+                <span className="hidden sm:inline">Owner Console</span>
               </Link>
             )}
             <button
               type="button"
               onClick={handleManualRefresh}
-              className="inline-flex items-center gap-1.5 rounded-xl border border-[#E7ECE9] bg-white px-3 py-2 text-xs font-medium text-[#1D2422] hover:border-[#163A2B]"
+              className="inline-flex min-h-[40px] cursor-pointer items-center gap-1.5 whitespace-nowrap rounded-xl border border-[#E7ECE9] bg-white px-3 py-2 text-xs font-medium text-[#1D2422] hover:border-[#163A2B]"
             >
               <RefreshCw
-                className={`h-3.5 w-3.5 ${isRefreshing ? "animate-spin" : ""}`}
+                className={`h-3.5 w-3.5 shrink-0 ${isRefreshing ? "animate-spin" : ""}`}
               />
               <span>Refresh</span>
             </button>
             <button
               type="button"
               onClick={handleLogout}
-              className="inline-flex items-center gap-1.5 rounded-xl border border-[#E7ECE9] bg-white px-3 py-2 text-xs font-medium text-[#5A6560] hover:text-red-700"
+              className="inline-flex min-h-[40px] cursor-pointer items-center gap-1.5 whitespace-nowrap rounded-xl border border-[#E7ECE9] bg-white px-3 py-2 text-xs font-medium text-[#5A6560] hover:text-red-700"
             >
-              <LogOut className="h-3.5 w-3.5" />
+              <LogOut className="h-3.5 w-3.5 shrink-0" />
               <span>Sign Out</span>
             </button>
           </div>
         </div>
 
         {/* Navigation Tabs */}
-        <div className="mx-auto flex max-w-6xl gap-6 px-4 sm:px-6">
+        <div className="no-scrollbar mx-auto flex max-w-6xl gap-5 overflow-x-auto px-4 sm:px-6">
           <button
             type="button"
             onClick={() => setActiveTab("ORDERS")}
-            className={`border-b-2 py-2.5 text-sm font-semibold transition ${
+            className={`min-h-[44px] shrink-0 cursor-pointer whitespace-nowrap border-b-2 py-2.5 text-sm font-semibold transition ${
               activeTab === "ORDERS"
                 ? "border-[#163A2B] text-[#163A2B]"
                 : "border-transparent text-[#5A6560] hover:text-[#1D2422]"
@@ -335,7 +336,7 @@ export function StaffWorkbenchClient({ user }: { user: StaffUser }) {
           <button
             type="button"
             onClick={() => setActiveTab("RECEIPTS")}
-            className={`border-b-2 py-2.5 text-sm font-semibold transition ${
+            className={`min-h-[44px] shrink-0 cursor-pointer whitespace-nowrap border-b-2 py-2.5 text-sm font-semibold transition ${
               activeTab === "RECEIPTS"
                 ? "border-[#163A2B] text-[#163A2B]"
                 : "border-transparent text-[#5A6560] hover:text-[#1D2422]"
@@ -350,12 +351,12 @@ export function StaffWorkbenchClient({ user }: { user: StaffUser }) {
         {activeTab === "ORDERS" ? (
           <div>
             {/* Channel, Search & Status Filters */}
-            <div className="mb-6 flex flex-col gap-3">
-              <div className="flex flex-wrap items-center justify-between gap-3">
-                <div className="flex flex-wrap gap-2">
+            <div className="mb-5 flex flex-col gap-3">
+              <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+                <div className="no-scrollbar -mx-4 flex gap-2 overflow-x-auto px-4 sm:mx-0 sm:flex-wrap sm:px-0">
                   {[
                     { key: "ALL", label: "All Channels" },
-                    { key: "DINE_IN", label: "Dine-In (Tables)" },
+                    { key: "DINE_IN", label: "Dine-In" },
                     { key: "PICKUP", label: "Online Pickup" },
                     { key: "DELIVERY", label: "Online Delivery" },
                   ].map((ch) => (
@@ -363,7 +364,7 @@ export function StaffWorkbenchClient({ user }: { user: StaffUser }) {
                       key={ch.key}
                       type="button"
                       onClick={() => setOrderTypeFilter(ch.key)}
-                      className={`cursor-pointer rounded-xl px-3.5 py-1.5 text-xs font-semibold transition ${
+                      className={`min-h-[40px] shrink-0 cursor-pointer whitespace-nowrap rounded-xl px-3.5 py-2 text-xs font-semibold transition ${
                         orderTypeFilter === ch.key
                           ? "bg-[#1D2422] text-white"
                           : "border border-[#E7ECE9] bg-white text-[#5A6560] hover:text-[#1D2422]"
@@ -381,12 +382,12 @@ export function StaffWorkbenchClient({ user }: { user: StaffUser }) {
                     value={orderSearch}
                     onChange={(e) => setOrderSearch(e.target.value)}
                     placeholder="Search customer, phone, order #..."
-                    className="w-full rounded-xl border border-[#E7ECE9] bg-white py-2 pl-9 pr-3 text-xs text-[#1D2422] outline-none focus:border-[#163A2B]"
+                    className="min-h-[44px] w-full rounded-xl border border-[#E7ECE9] bg-white py-2.5 pl-9 pr-3 text-sm text-[#1D2422] outline-none focus:border-[#163A2B] sm:text-xs"
                   />
                 </div>
               </div>
 
-              <div className="flex flex-wrap gap-2">
+              <div className="no-scrollbar -mx-4 flex gap-2 overflow-x-auto px-4 sm:mx-0 sm:flex-wrap sm:px-0">
                 {[
                   { key: "ACTIVE", label: "All Active" },
                   { key: "PENDING", label: "Pending" },
@@ -400,7 +401,7 @@ export function StaffWorkbenchClient({ user }: { user: StaffUser }) {
                     key={pill.key}
                     type="button"
                     onClick={() => setStatusFilter(pill.key)}
-                    className={`cursor-pointer rounded-full px-4 py-1.5 text-xs font-semibold transition ${
+                    className={`min-h-[40px] shrink-0 cursor-pointer whitespace-nowrap rounded-full px-4 py-2 text-xs font-semibold transition ${
                       statusFilter === pill.key
                         ? "bg-[#163A2B] text-white"
                         : "border border-[#E7ECE9] bg-white text-[#5A6560] hover:text-[#1D2422]"
@@ -545,7 +546,7 @@ export function StaffWorkbenchClient({ user }: { user: StaffUser }) {
                             <button
                               type="button"
                               onClick={() => handleStatusChange(order.id, "ACCEPTED")}
-                              className="inline-flex flex-1 items-center justify-center gap-1.5 rounded-xl bg-[#163A2B] px-3 py-2 text-xs font-semibold text-white hover:bg-[#1E4D39]"
+                              className="inline-flex min-h-[44px] flex-1 cursor-pointer items-center justify-center gap-1.5 rounded-xl bg-[#163A2B] px-3 py-2 text-xs font-semibold text-white hover:bg-[#1E4D39]"
                             >
                               <Check className="h-3.5 w-3.5" />
                               <span>Accept Order</span>
@@ -553,7 +554,7 @@ export function StaffWorkbenchClient({ user }: { user: StaffUser }) {
                             <button
                               type="button"
                               onClick={() => handleStatusChange(order.id, "CANCELLED")}
-                              className="rounded-xl border border-red-200 px-3 py-2 text-xs font-semibold text-red-700 hover:bg-red-50"
+                              className="min-h-[44px] cursor-pointer rounded-xl border border-red-200 px-3.5 py-2 text-xs font-semibold text-red-700 hover:bg-red-50"
                             >
                               Cancel
                             </button>
@@ -564,7 +565,7 @@ export function StaffWorkbenchClient({ user }: { user: StaffUser }) {
                           <button
                             type="button"
                             onClick={() => handleStatusChange(order.id, "PREPARING")}
-                            className="inline-flex flex-1 items-center justify-center gap-1.5 rounded-xl bg-indigo-600 px-3 py-2 text-xs font-semibold text-white hover:bg-indigo-700"
+                            className="inline-flex min-h-[44px] flex-1 cursor-pointer items-center justify-center gap-1.5 rounded-xl bg-indigo-600 px-3 py-2 text-xs font-semibold text-white hover:bg-indigo-700"
                           >
                             <ChefHat className="h-3.5 w-3.5" />
                             <span>Start Preparing</span>
@@ -575,7 +576,7 @@ export function StaffWorkbenchClient({ user }: { user: StaffUser }) {
                           <button
                             type="button"
                             onClick={() => handleStatusChange(order.id, "SERVED")}
-                            className="inline-flex flex-1 items-center justify-center gap-1.5 rounded-xl bg-emerald-700 px-3 py-2 text-xs font-semibold text-white hover:bg-emerald-800"
+                            className="inline-flex min-h-[44px] flex-1 cursor-pointer items-center justify-center gap-1.5 rounded-xl bg-emerald-700 px-3 py-2 text-xs font-semibold text-white hover:bg-emerald-800"
                           >
                             <Utensils className="h-3.5 w-3.5" />
                             <span>
@@ -592,7 +593,7 @@ export function StaffWorkbenchClient({ user }: { user: StaffUser }) {
                           <button
                             type="button"
                             onClick={() => openOrderCheckout(order)}
-                            className="inline-flex flex-1 items-center justify-center gap-1.5 rounded-xl border border-[#163A2B] bg-white px-3 py-2 text-xs font-semibold text-[#163A2B] hover:bg-[#EEF4F0]"
+                            className="inline-flex min-h-[44px] flex-1 cursor-pointer items-center justify-center gap-1.5 rounded-xl border border-[#163A2B] bg-white px-3 py-2 text-xs font-semibold text-[#163A2B] hover:bg-[#EEF4F0]"
                           >
                             <ReceiptIcon className="h-3.5 w-3.5" />
                             <span>Checkout &amp; Receipt</span>
@@ -608,7 +609,7 @@ export function StaffWorkbenchClient({ user }: { user: StaffUser }) {
                               );
                               if (found) setActiveReceipt(found);
                             }}
-                            className="inline-flex flex-1 items-center justify-center gap-1.5 rounded-xl border border-[#E7ECE9] bg-[#FAFBF9] px-3 py-2 text-xs font-semibold text-[#1D2422] hover:border-[#163A2B]"
+                            className="inline-flex min-h-[44px] flex-1 cursor-pointer items-center justify-center gap-1.5 rounded-xl border border-[#E7ECE9] bg-[#FAFBF9] px-3 py-2 text-xs font-semibold text-[#1D2422] hover:border-[#163A2B]"
                           >
                             <ReceiptIcon className="h-3.5 w-3.5" />
                             <span>View Receipt</span>
@@ -630,13 +631,79 @@ export function StaffWorkbenchClient({ user }: { user: StaffUser }) {
                   type="text"
                   value={receiptSearch}
                   onChange={(e) => setReceiptSearch(e.target.value)}
-                  placeholder="Search receipt # or table..."
-                  className="w-full rounded-xl border border-[#E7ECE9] bg-white py-2 pl-9 pr-3 text-sm outline-none focus:border-[#163A2B]"
+                  placeholder="Search receipt #, customer, or table..."
+                  className="min-h-[44px] w-full rounded-xl border border-[#E7ECE9] bg-white py-2.5 pl-9 pr-3 text-sm outline-none focus:border-[#163A2B]"
                 />
               </div>
             </div>
 
-            <div className="overflow-hidden rounded-2xl border border-[#E7ECE9] bg-white">
+            {/* Mobile Receipt Cards (< md) */}
+            <div className="space-y-3 md:hidden">
+              {filteredReceipts.length === 0 ? (
+                <div className="rounded-2xl border border-[#E7ECE9] bg-white p-10 text-center text-sm text-[#5A6560]">
+                  No receipts issued yet.
+                </div>
+              ) : (
+                filteredReceipts.map((receipt) => (
+                  <div
+                    key={receipt.id}
+                    className="rounded-2xl border border-[#E7ECE9] bg-white p-4"
+                  >
+                    <div className="flex items-start justify-between gap-2">
+                      <div className="min-w-0">
+                        <p className="truncate text-sm font-bold text-[#1D2422]">
+                          {receipt.receiptNumber}
+                        </p>
+                        <p className="mt-0.5 text-xs text-[#5A6560]">
+                          {receipt.table
+                            ? `${receipt.table.name} (${receipt.table.code})`
+                            : `${getOrderTypeLabel(receipt.orderType)}${
+                                receipt.customerName ? ` · ${receipt.customerName}` : ""
+                              }`}
+                        </p>
+                        {!receipt.table && receipt.customerPhone && (
+                          <p className="text-xs text-[#5A6560]">
+                            {receipt.customerPhone}
+                          </p>
+                        )}
+                      </div>
+                      <div className="shrink-0 text-right">
+                        <p className="tabular-nums text-base font-bold text-[#163A2B]">
+                          {formatCents(receipt.totalCents)}
+                        </p>
+                        <span className="mt-1 inline-block rounded-md bg-[#EEF4F0] px-2 py-0.5 text-[11px] font-semibold text-[#163A2B]">
+                          {receipt.paymentMethod}
+                        </span>
+                      </div>
+                    </div>
+
+                    <div className="mt-3 flex items-center justify-between border-t border-[#E7ECE9] pt-2.5 text-xs text-[#5A6560]">
+                      <span>By {receipt.issuedBy.name}</span>
+                      <span>
+                        {new Date(receipt.issuedAt).toLocaleString([], {
+                          month: "short",
+                          day: "numeric",
+                          hour: "2-digit",
+                          minute: "2-digit",
+                        })}
+                      </span>
+                    </div>
+
+                    <button
+                      type="button"
+                      onClick={() => setActiveReceipt(receipt)}
+                      className="mt-3 inline-flex min-h-[44px] w-full cursor-pointer items-center justify-center gap-1.5 rounded-xl border border-[#E7ECE9] bg-[#FAFBF9] px-3 py-2 text-xs font-semibold text-[#1D2422] hover:border-[#163A2B]"
+                    >
+                      <Printer className="h-4 w-4" />
+                      <span>View &amp; Print Receipt</span>
+                    </button>
+                  </div>
+                ))
+              )}
+            </div>
+
+            {/* Desktop Table (>= md) */}
+            <div className="hidden overflow-x-auto rounded-2xl border border-[#E7ECE9] bg-white md:block">
               <table className="w-full text-left text-sm">
                 <thead className="border-b border-[#E7ECE9] bg-[#FAFBF9] text-xs font-semibold text-[#5A6560]">
                   <tr>
@@ -702,7 +769,7 @@ export function StaffWorkbenchClient({ user }: { user: StaffUser }) {
                           <button
                             type="button"
                             onClick={() => setActiveReceipt(receipt)}
-                            className="inline-flex items-center gap-1 rounded-lg border border-[#E7ECE9] px-2.5 py-1 text-xs font-semibold text-[#1D2422] hover:border-[#163A2B]"
+                            className="inline-flex min-h-[36px] cursor-pointer items-center gap-1 rounded-lg border border-[#E7ECE9] px-3 py-1.5 text-xs font-semibold text-[#1D2422] hover:border-[#163A2B]"
                           >
                             <Printer className="h-3.5 w-3.5" />
                             <span>Receipt</span>
@@ -721,7 +788,7 @@ export function StaffWorkbenchClient({ user }: { user: StaffUser }) {
       {/* Checkout Modal */}
       {checkoutTarget && (
         <div className="no-print fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4">
-          <div className="w-full max-w-md rounded-2xl bg-white p-6 shadow-xl">
+          <div className="max-h-[90vh] w-full max-w-md overflow-y-auto rounded-2xl bg-white p-5 shadow-xl sm:p-6">
             <div className="mb-4 flex items-center justify-between border-b border-[#E7ECE9] pb-3">
               <div>
                 <h2 className="font-display text-xl font-semibold text-[#1D2422]">
@@ -834,7 +901,7 @@ export function StaffWorkbenchClient({ user }: { user: StaffUser }) {
       {/* Printable Thermal Receipt Modal */}
       {activeReceipt && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/45 p-4">
-          <div className="w-full max-w-sm rounded-2xl bg-white p-6 shadow-2xl">
+          <div className="max-h-[90vh] w-full max-w-sm overflow-y-auto rounded-2xl bg-white p-5 shadow-2xl sm:p-6">
             <div className="no-print mb-3 flex items-center justify-between">
               <span className="text-xs font-semibold text-[#5A6560]">
                 Customer Receipt Preview
