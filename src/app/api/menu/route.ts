@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/db";
 import { requireRole } from "@/lib/auth";
+import { pickPrimaryDishFields, sanitizeDishTranslations } from "@/lib/i18n";
 
 export async function GET(req: NextRequest) {
   const includeUnavailable =
@@ -27,9 +28,15 @@ export async function POST(req: NextRequest) {
 
   try {
     const body = await req.json();
-    const name = String(body.name ?? "").trim();
+    const translations = sanitizeDishTranslations(body.translations);
+    const primary = pickPrimaryDishFields(
+      body.name,
+      body.description,
+      translations
+    );
+    const name = primary.name;
     const categoryId = String(body.categoryId ?? "").trim();
-    const description = String(body.description ?? "").trim();
+    const description = primary.description;
     const tags = String(body.tags ?? "").trim();
     const imageUrl = body.imageUrl ? String(body.imageUrl).trim() : null;
     const priceCents = Math.round(Number(body.priceCents));
@@ -48,6 +55,7 @@ export async function POST(req: NextRequest) {
         name,
         categoryId,
         description,
+        ...(Object.keys(translations).length > 0 ? { translations } : {}),
         priceCents,
         imageUrl,
         tags,

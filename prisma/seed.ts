@@ -1,5 +1,11 @@
 import { PrismaClient } from "@prisma/client";
 import bcrypt from "bcryptjs";
+import {
+  buildOrderItemTranslationsSnapshot,
+  getSeededCategoryTranslations,
+  getSeededDishTranslations,
+  getSeededTableTranslations,
+} from "../src/lib/i18n";
 
 const prisma = new PrismaClient();
 
@@ -39,10 +45,11 @@ async function main() {
   ];
 
   for (const table of tables) {
+    const nameTranslations = getSeededTableTranslations(table.name);
     await prisma.restaurantTable.upsert({
       where: { code: table.code },
-      update: {},
-      create: table,
+      update: { nameTranslations },
+      create: { ...table, nameTranslations },
     });
   }
 
@@ -194,6 +201,44 @@ async function main() {
     await prisma.menuItem.updateMany({
       where: { name, imageUrl: null },
       data: { imageUrl },
+    });
+  }
+
+  // Backfill trilingual DB translations for existing categories, menu items, and historical order items
+  const allCategories = await prisma.category.findMany();
+  for (const cat of allCategories) {
+    if (!cat.nameTranslations) {
+      await prisma.category.update({
+        where: { id: cat.id },
+        data: { nameTranslations: getSeededCategoryTranslations(cat.name) },
+      });
+    }
+  }
+
+  const allItems = await prisma.menuItem.findMany();
+  for (const item of allItems) {
+    if (!item.translations) {
+      await prisma.menuItem.update({
+        where: { id: item.id },
+        data: {
+          translations: getSeededDishTranslations(item.name, item.description),
+        },
+      });
+    }
+  }
+
+  const orderItemsWithoutSnapshot = await prisma.orderItem.findMany({
+    where: { nameTranslationsSnapshot: { equals: null as never } },
+    include: { menuItem: { select: { name: true, translations: true } } },
+  });
+  for (const oi of orderItemsWithoutSnapshot) {
+    const snapshot = buildOrderItemTranslationsSnapshot(
+      oi.menuItem?.name || oi.nameSnapshot,
+      oi.menuItem?.translations
+    );
+    await prisma.orderItem.update({
+      where: { id: oi.id },
+      data: { nameTranslationsSnapshot: snapshot },
     });
   }
 

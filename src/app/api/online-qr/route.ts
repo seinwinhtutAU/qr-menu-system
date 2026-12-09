@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/db";
 import { requireRole } from "@/lib/auth";
 import { generateOpaqueToken } from "@/lib/tokens";
+import { pickPrimaryText, sanitizeTextTranslations } from "@/lib/i18n";
 
 export async function GET() {
   const auth = await requireRole(["OWNER"]);
@@ -24,9 +25,11 @@ export async function POST(req: NextRequest) {
 
   try {
     const body = await req.json();
-    const label = String(body.label ?? "").trim();
+    const labelTranslations = sanitizeTextTranslations(body.labelTranslations);
+    const noteTranslations = sanitizeTextTranslations(body.noteTranslations);
+    const label = pickPrimaryText(body.label, labelTranslations);
     const rawCode = String(body.code ?? "").trim().toUpperCase();
-    const note = String(body.note ?? "").trim();
+    const note = pickPrimaryText(body.note, noteTranslations);
     const expiresInMinutes = Math.max(
       5,
       Math.min(60 * 24 * 30, Number(body.expiresInMinutes) || 120)
@@ -72,7 +75,13 @@ export async function POST(req: NextRequest) {
         code,
         token: generateOpaqueToken(),
         label,
+        ...(Object.keys(labelTranslations).length > 0
+          ? { labelTranslations }
+          : {}),
         note,
+        ...(Object.keys(noteTranslations).length > 0
+          ? { noteTranslations }
+          : {}),
         isActive: true,
         expiresAt,
         maxUses: rawMaxUses,

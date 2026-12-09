@@ -1,6 +1,8 @@
 import { NextRequest, NextResponse } from "next/server";
+import { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/db";
 import { requireRole } from "@/lib/auth";
+import { pickPrimaryText, sanitizeTextTranslations } from "@/lib/i18n";
 
 export async function PATCH(
   req: NextRequest,
@@ -14,15 +16,24 @@ export async function PATCH(
   const { id } = await context.params;
   try {
     const body = await req.json();
-    const data: {
-      code?: string;
-      name?: string;
-      seats?: number;
-      isActive?: boolean;
-    } = {};
+    const data: Prisma.RestaurantTableUpdateInput = {};
+
+    const hasTranslations = body.nameTranslations !== undefined;
+    const nameTranslations = hasTranslations
+      ? sanitizeTextTranslations(body.nameTranslations)
+      : undefined;
 
     if (body.code !== undefined) data.code = String(body.code).trim().toUpperCase();
-    if (body.name !== undefined) data.name = String(body.name).trim();
+    if (body.name !== undefined || hasTranslations) {
+      const resolvedName = pickPrimaryText(body.name, nameTranslations ?? {});
+      if (resolvedName) data.name = resolvedName;
+    }
+    if (nameTranslations !== undefined) {
+      data.nameTranslations =
+        Object.keys(nameTranslations).length > 0
+          ? nameTranslations
+          : Prisma.JsonNull;
+    }
     if (body.seats !== undefined) data.seats = Math.max(1, Number(body.seats) || 4);
     if (body.isActive !== undefined) data.isActive = Boolean(body.isActive);
 

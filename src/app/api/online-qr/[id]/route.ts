@@ -1,6 +1,8 @@
 import { NextRequest, NextResponse } from "next/server";
+import { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/db";
 import { requireRole } from "@/lib/auth";
+import { pickPrimaryText, sanitizeTextTranslations } from "@/lib/i18n";
 
 export async function PATCH(
   req: NextRequest,
@@ -14,15 +16,35 @@ export async function PATCH(
   const { id } = await context.params;
   try {
     const body = await req.json();
+    const data: Prisma.OnlineQrCodeUpdateInput = {};
+    if (typeof body.isActive === "boolean") data.isActive = body.isActive;
+    if (body.labelTranslations !== undefined || typeof body.label === "string") {
+      const lt =
+        body.labelTranslations !== undefined
+          ? sanitizeTextTranslations(body.labelTranslations)
+          : undefined;
+      const resolvedLabel = pickPrimaryText(body.label, lt ?? {});
+      if (resolvedLabel) data.label = resolvedLabel;
+      if (lt !== undefined) {
+        data.labelTranslations =
+          Object.keys(lt).length > 0 ? lt : Prisma.JsonNull;
+      }
+    }
+    if (body.noteTranslations !== undefined || typeof body.note === "string") {
+      const nt =
+        body.noteTranslations !== undefined
+          ? sanitizeTextTranslations(body.noteTranslations)
+          : undefined;
+      data.note = pickPrimaryText(body.note, nt ?? {});
+      if (nt !== undefined) {
+        data.noteTranslations =
+          Object.keys(nt).length > 0 ? nt : Prisma.JsonNull;
+      }
+    }
+
     const updated = await prisma.onlineQrCode.update({
       where: { id },
-      data: {
-        ...(typeof body.isActive === "boolean" ? { isActive: body.isActive } : {}),
-        ...(typeof body.label === "string" && body.label.trim()
-          ? { label: body.label.trim() }
-          : {}),
-        ...(typeof body.note === "string" ? { note: body.note.trim() } : {}),
-      },
+      data,
     });
     return NextResponse.json({ qrCode: updated });
   } catch (error) {

@@ -1,7 +1,7 @@
 import { prisma } from "@/lib/db";
 import { isOnlineQrValid } from "@/lib/format";
 import { CustomerMenuClient } from "@/components/customer/CustomerMenuClient";
-import { AlertCircle } from "lucide-react";
+import { PortalGateMessage } from "@/components/PortalGateMessage";
 
 export const dynamic = "force-dynamic";
 
@@ -19,31 +19,19 @@ export default async function OnlineTokenOrderPage({
       })
     : null;
 
-  const validity = qrRecord ? isOnlineQrValid(qrRecord) : { valid: false, reason: "INACTIVE" as const };
+  const validity = qrRecord
+    ? isOnlineQrValid(qrRecord)
+    : { valid: false, reason: "INACTIVE" as const };
 
   if (!qrRecord || !qrRecord.token || !validity.valid) {
-    const message =
+    const variant =
       validity.reason === "EXPIRED"
-        ? "This online ordering QR code has expired. Please request a new one from the restaurant."
+        ? "ONLINE_EXPIRED"
         : validity.reason === "USED_UP"
-          ? "This online ordering QR code has already been used. Please request a new one from the restaurant."
-          : "This online ordering link is no longer active. Please contact the restaurant for a valid QR code.";
+          ? "ONLINE_USED_UP"
+          : "ONLINE_INACTIVE";
 
-    return (
-      <main className="flex min-h-screen flex-col items-center justify-center bg-[#FAFBF9] px-6 text-center">
-        <div className="max-w-sm rounded-2xl border border-[#E7ECE9] bg-white p-8">
-          <div className="mx-auto mb-4 flex h-12 w-12 items-center justify-center rounded-full bg-amber-50 text-[#B87D2B]">
-            <AlertCircle className="h-6 w-6" />
-          </div>
-          <h1 className="font-display text-2xl font-semibold text-[#1D2422]">
-            Ordering Link Unavailable
-          </h1>
-          <p className="mt-2 text-sm leading-relaxed text-[#5A6560]">
-            {message}
-          </p>
-        </div>
-      </main>
-    );
+    return <PortalGateMessage variant={variant} />;
   }
 
   const categories = await prisma.category.findMany({
@@ -60,14 +48,17 @@ export default async function OnlineTokenOrderPage({
       mode="ONLINE"
       onlineQrToken={qrRecord.token}
       onlineLabel={qrRecord.label}
+      onlineLabelTranslations={qrRecord.labelTranslations}
       initialCategories={categories.map((cat) => ({
         id: cat.id,
         name: cat.name,
+        nameTranslations: cat.nameTranslations,
         items: cat.items.map((item) => ({
           id: item.id,
           categoryId: item.categoryId,
           name: item.name,
           description: item.description,
+          translations: item.translations,
           priceCents: item.priceCents,
           imageUrl: item.imageUrl,
           tags: item.tags,

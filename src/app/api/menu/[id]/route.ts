@@ -1,6 +1,8 @@
 import { NextRequest, NextResponse } from "next/server";
+import { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/db";
 import { requireRole } from "@/lib/auth";
+import { pickPrimaryDishFields, sanitizeDishTranslations } from "@/lib/i18n";
 
 export async function PATCH(
   req: NextRequest,
@@ -14,28 +16,42 @@ export async function PATCH(
   const { id } = await context.params;
   try {
     const body = await req.json();
-    const data: {
-      name?: string;
-      categoryId?: string;
-      description?: string;
-      priceCents?: number;
-      imageUrl?: string | null;
-      tags?: string;
-      isAvailable?: boolean;
-    } = {};
+    const data: Prisma.MenuItemUpdateInput = {};
 
-    if (body.name !== undefined) {
-      const name = String(body.name).trim();
-      if (!name) {
+    const hasTranslations = body.translations !== undefined;
+    const translations = hasTranslations
+      ? sanitizeDishTranslations(body.translations)
+      : undefined;
+
+    if (body.name !== undefined || hasTranslations) {
+      const primary = pickPrimaryDishFields(
+        body.name,
+        body.description,
+        translations ?? {}
+      );
+      if (!primary.name) {
         return NextResponse.json(
           { error: "Name cannot be empty" },
           { status: 400 }
         );
       }
-      data.name = name;
+      data.name = primary.name;
+      if (body.description !== undefined || hasTranslations) {
+        data.description = primary.description;
+      }
+    } else if (body.description !== undefined) {
+      data.description = String(body.description).trim();
     }
-    if (body.categoryId !== undefined) data.categoryId = String(body.categoryId);
-    if (body.description !== undefined) data.description = String(body.description).trim();
+
+    if (translations !== undefined) {
+      data.translations =
+        Object.keys(translations).length > 0
+          ? (translations as Prisma.InputJsonValue)
+          : Prisma.JsonNull;
+    }
+    if (body.categoryId !== undefined) {
+      data.category = { connect: { id: String(body.categoryId) } };
+    }
     if (body.tags !== undefined) data.tags = String(body.tags).trim();
     if (body.imageUrl !== undefined) {
       data.imageUrl = body.imageUrl ? String(body.imageUrl).trim() : null;

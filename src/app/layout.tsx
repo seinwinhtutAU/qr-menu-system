@@ -1,5 +1,7 @@
 import type { Metadata } from "next";
-import { Plus_Jakarta_Sans, Newsreader } from "next/font/google";
+import { Plus_Jakarta_Sans, Newsreader, Noto_Sans_Myanmar } from "next/font/google";
+import { LanguageProvider } from "@/components/LanguageProvider";
+import { getServerLang } from "@/lib/i18n-server";
 import "./globals.css";
 
 const plusJakarta = Plus_Jakarta_Sans({
@@ -14,21 +16,34 @@ const newsreader = Newsreader({
   display: "swap",
 });
 
+const notoMyanmar = Noto_Sans_Myanmar({
+  subsets: ["myanmar"],
+  weight: ["400", "500", "600", "700"],
+  variable: "--font-myanmar",
+  display: "swap",
+});
+
 export const metadata: Metadata = {
   title: "QR Menu & Table Ordering",
   description:
     "Scan, order, and manage dining service seamlessly across Customer, Staff, and Owner portals.",
 };
 
-export default function RootLayout({
+export default async function RootLayout({
   children,
 }: Readonly<{
   children: React.ReactNode;
 }>) {
+  const initialLang = await getServerLang();
+
   return (
-    <html lang="en" className={`${plusJakarta.variable} ${newsreader.variable}`}>
+    <html
+      lang={initialLang}
+      data-lang={initialLang}
+      className={`${plusJakarta.variable} ${newsreader.variable} ${notoMyanmar.variable}`}
+    >
       <body className="min-h-screen bg-[#FAFBF9] text-[#1D2422] antialiased">
-        {children}
+        <LanguageProvider initialLang={initialLang}>{children}</LanguageProvider>
       </body>
     </html>
   );

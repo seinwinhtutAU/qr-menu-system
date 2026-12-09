@@ -20,40 +20,43 @@ model User {
 }
 
 model RestaurantTable {
-  id              String   @id @default(cuid())
-  code            String   @unique // Internal label, e.g., "T1", "T2"
-  name            String   // e.g., "Table 1", "Patio 2"
-  seats           Int      @default(4)
-  isActive        Boolean  @default(true)
-  qrToken         String?  @unique // Permanent opaque token for /t/[qrToken]
-  activeSessionId String?  // Rotated on checkout/clear so next guests cannot see prior orders
-  createdAt       DateTime @default(now())
+  id               String   @id @default(cuid())
+  code             String   @unique // Internal label, e.g., "T1", "T2"
+  name             String   // e.g., "Table 1", "Patio 2"
+  nameTranslations Json?    // { en?: string, zh?: string, my?: string }
+  seats            Int      @default(4)
+  isActive         Boolean  @default(true)
+  qrToken          String?  @unique // Permanent opaque token for /t/[qrToken]
+  activeSessionId  String?  // Rotated on checkout/clear so next guests cannot see prior orders
+  createdAt        DateTime @default(now())
 
   orders   Order[]
   receipts Receipt[]
 }
 
 model Category {
-  id        String     @id @default(cuid())
-  name      String
-  sortOrder Int        @default(0)
-  createdAt DateTime   @default(now())
-  items     MenuItem[]
+  id               String     @id @default(cuid())
+  name             String
+  nameTranslations Json?      // { en?: string, zh?: string, my?: string }
+  sortOrder        Int        @default(0)
+  createdAt        DateTime   @default(now())
+  items            MenuItem[]
 }
 
 model MenuItem {
-  id          String      @id @default(cuid())
-  categoryId  String
-  category    Category    @relation(fields: [categoryId], references: [id], onDelete: Cascade)
-  name        String
-  description String      @default("")
-  priceCents  Int
-  imageUrl    String?
-  tags        String      @default("") // comma-separated, e.g., "Spicy,Popular"
-  isAvailable Boolean     @default(true)
-  createdAt   DateTime    @default(now())
-  updatedAt   DateTime    @updatedAt
-  orderItems  OrderItem[]
+  id           String      @id @default(cuid())
+  categoryId   String
+  category     Category    @relation(fields: [categoryId], references: [id], onDelete: Cascade)
+  name         String
+  description  String      @default("")
+  translations Json?       // { en?: { name, description }, zh?: ..., my?: ... }
+  priceCents   Int
+  imageUrl     String?
+  tags         String      @default("") // comma-separated, e.g., "Spicy,Popular"
+  isAvailable  Boolean     @default(true)
+  createdAt    DateTime    @default(now())
+  updatedAt    DateTime    @updatedAt
+  orderItems   OrderItem[]
 }
 
 model Order {
@@ -86,15 +89,16 @@ model Order {
 }
 
 model OrderItem {
-  id             String    @id @default(cuid())
-  orderId        String
-  order          Order     @relation(fields: [orderId], references: [id], onDelete: Cascade)
-  menuItemId     String?
-  menuItem       MenuItem? @relation(fields: [menuItemId], references: [id], onDelete: SetNull)
-  nameSnapshot   String
-  unitPriceCents Int
-  quantity       Int
-  notes          String    @default("")
+  id                       String    @id @default(cuid())
+  orderId                  String
+  order                    Order     @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  menuItemId               String?
+  menuItem                 MenuItem? @relation(fields: [menuItemId], references: [id], onDelete: SetNull)
+  nameSnapshot             String
+  nameTranslationsSnapshot Json?     // Snapshot of { en, zh, my } item names at checkout
+  unitPriceCents           Int
+  quantity                 Int
+  notes                    String    @default("")
 }
 
 model Receipt {
@@ -117,14 +121,16 @@ model Receipt {
 }
 
 model OnlineQrCode {
-  id        String    @id @default(cuid())
-  code      String    @unique
-  token     String?   @unique // Opaque token for /o/[token]
-  label     String
-  note      String    @default("")
-  isActive  Boolean   @default(true)
-  expiresAt DateTime?
-  maxUses   Int?
-  usedCount Int       @default(0)
-  createdAt DateTime  @default(now())
+  id                String    @id @default(cuid())
+  code              String    @unique
+  token             String?   @unique // Opaque token for /o/[token]
+  label             String
+  labelTranslations Json?     // { en?: string, zh?: string, my?: string }
+  note              String    @default("")
+  noteTranslations  Json?     // { en?: string, zh?: string, my?: string }
+  isActive          Boolean   @default(true)
+  expiresAt         DateTime?
+  maxUses           Int?
+  usedCount         Int       @default(0)
+  createdAt         DateTime  @default(now())
 }

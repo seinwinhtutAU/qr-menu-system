@@ -24,9 +24,20 @@ import {
   formatCents,
   calculateTotals,
   DEFAULT_DELIVERY_FEE_CENTS,
-  getOrderStatusLabel,
-  getOrderTypeLabel,
 } from "@/lib/format";
+import { LanguageSwitcher, useLanguage } from "@/components/LanguageProvider";
+import {
+  translateApiError,
+  translateCategoryName,
+  translateChannel,
+  translateDish,
+  translateOnlineQrText,
+  translateOrderItemName,
+  translateOrderStatus,
+  translatePickupWindow,
+  translateTableName,
+  translateTag,
+} from "@/lib/i18n";
 
 const ONLINE_TOKENS_STORAGE_KEY = "qr_menu_online_tokens";
 
@@ -35,6 +46,7 @@ interface MenuItemData {
   categoryId: string;
   name: string;
   description: string;
+  translations?: unknown;
   priceCents: number;
   imageUrl: string | null;
   tags: string;
@@ -44,11 +56,13 @@ interface MenuItemData {
 interface CategoryData {
   id: string;
   name: string;
+  nameTranslations?: unknown;
   items: MenuItemData[];
 }
 
 interface TableData {
   name: string;
+  nameTranslations?: unknown;
   seats: number;
   qrToken: string;
 }
@@ -74,6 +88,7 @@ interface OrderRecord {
   items: {
     id: string;
     nameSnapshot: string;
+    nameTranslationsSnapshot?: unknown;
     unitPriceCents: number;
     quantity: number;
     notes: string;
@@ -117,11 +132,16 @@ const STATUS_META: Record<
 };
 
 type OnlineFulfillment = "PICKUP" | "DELIVERY";
+type FieldErrorKey =
+  | "errNameRequired"
+  | "errPhoneRequired"
+  | "errPhoneInvalid"
+  | "errAddressRequired";
 
 interface FieldErrors {
-  customerName?: string;
-  customerPhone?: string;
-  deliveryAddress?: string;
+  customerName?: FieldErrorKey;
+  customerPhone?: FieldErrorKey;
+  deliveryAddress?: FieldErrorKey;
 }
 
 export function CustomerMenuClient({
@@ -129,14 +149,17 @@ export function CustomerMenuClient({
   table,
   onlineQrToken = "",
   onlineLabel = "",
+  onlineLabelTranslations,
   initialCategories,
 }: {
   mode?: "DINE_IN" | "ONLINE";
   table?: TableData;
   onlineQrToken?: string;
   onlineLabel?: string;
+  onlineLabelTranslations?: unknown;
   initialCategories: CategoryData[];
 }) {
+  const { lang, t } = useLanguage();
   const isOnline = mode === "ONLINE" || !table;
   const [onlineFulfillment, setOnlineFulfillment] =
     useState<OnlineFulfillment>("PICKUP");
@@ -296,26 +319,26 @@ export function CustomerMenuClient({
     field: keyof FieldErrors,
     value: string,
     fulfillment = onlineFulfillment
-  ): string | undefined {
+  ): FieldErrorKey | undefined {
     const trimmed = value.trim();
     if (field === "customerName") {
-      if (!trimmed) return "Please enter your name";
+      if (!trimmed) return "errNameRequired";
     }
     if (field === "customerPhone") {
-      if (!trimmed) return "Please enter your phone number";
+      if (!trimmed) return "errPhoneRequired";
       if (trimmed.replace(/\D/g, "").length < 6) {
-        return "Please enter a valid phone number (at least 6 digits)";
+        return "errPhoneInvalid";
       }
     }
     if (field === "deliveryAddress" && fulfillment === "DELIVERY") {
-      if (!trimmed) return "Please enter your delivery address";
+      if (!trimmed) return "errAddressRequired";
     }
     return undefined;
   }
 
   function handleFieldBlur(field: keyof FieldErrors, value: string) {
-    const msg = validateField(field, value);
-    setFieldErrors((prev) => ({ ...prev, [field]: msg }));
+    const key = validateField(field, value);
+    setFieldErrors((prev) => ({ ...prev, [field]: key }));
   }
 
   function validateOnlineForm(): boolean {
@@ -352,15 +375,28 @@ export function CustomerMenuClient({
         ...cat,
         items: cat.items.filter((item) => {
           if (!q) return true;
+          const localized = translateDish(
+            item.name,
+            item.description,
+            lang,
+            item.translations
+          );
+          const localizedTags = item.tags
+            .split(",")
+            .map((tg) => translateTag(tg.trim(), lang))
+            .join(" ");
           return (
             item.name.toLowerCase().includes(q) ||
             item.description.toLowerCase().includes(q) ||
-            item.tags.toLowerCase().includes(q)
+            item.tags.toLowerCase().includes(q) ||
+            localized.name.toLowerCase().includes(q) ||
+            localized.description.toLowerCase().includes(q) ||
+            localizedTags.toLowerCase().includes(q)
           );
         }),
       }))
       .filter((cat) => cat.items.length > 0);
-  }, [categories, activeCategoryId, searchQuery]);
+  }, [categories, activeCategoryId, searchQuery, lang]);
 
   async function handlePlaceOrder() {
     if (cartEntries.length === 0) return;
@@ -405,7 +441,7 @@ export function CustomerMenuClient({
 
       const data = await res.json();
       if (!res.ok) {
-        setSubmitError(data.error || "Could not place order");
+        setSubmitError(translateApiError(data.error, "placeOrder", lang));
         setTimeout(() => errorSummaryRef.current?.focus(), 0);
         setIsSubmitting(false);
         return;
@@ -439,61 +475,75 @@ export function CustomerMenuClient({
       }
       setIsOrdersOpen(true);
     } catch {
-      setSubmitError("Network error while placing order");
+      setSubmitError(t.customer.errNetworkPlaceOrder);
     } finally {
       setIsSubmitting(false);
     }
   }
+
+  const displayTableName = table
+    ? translateTableName(table.name, lang, table.nameTranslations)
+    : "";
+  const localizedOnlineLabel = onlineLabel
+    ? translateOnlineQrText(onlineLabel, "", lang, onlineLabelTranslations).label
+    : "";
 
   return (
     <div className="min-h-screen bg-[#FAFBF9] pb-28">
       {/* Top Restaurant Header */}
       <header className="sticky top-0 z-30 border-b border-[#E7ECE9] bg-white/95 backdrop-blur">
         <div className="mx-auto max-w-2xl px-4 py-3">
-          <div className="flex items-center justify-between gap-2">
-            <h1 className="font-display truncate text-xl font-semibold text-[#1D2422]">
-              {isOnline ? "Order Online" : "Menu"}
+          <div className="flex items-start justify-between gap-2">
+            <h1 className="font-display min-w-0 flex-1 py-0.5 text-xl font-semibold leading-snug text-[#1D2422]">
+              {isOnline ? t.customer.orderOnlineTitle : t.customer.menuTitle}
             </h1>
+            <LanguageSwitcher compact />
+          </div>
+
+          <div className="mt-2 flex items-center justify-between gap-2">
+            <div className="min-w-0 flex-1">
+              <div className="flex flex-wrap items-center gap-1.5">
+                {isOnline ? (
+                  <>
+                    <span className="rounded-full bg-[#EEF4F0] px-2.5 py-0.5 text-[11px] font-semibold text-[#163A2B]">
+                      {onlineFulfillment === "PICKUP"
+                        ? t.customer.pickupShort
+                        : t.customer.deliveryShort}
+                    </span>
+                    {localizedOnlineLabel && (
+                      <span className="rounded-full bg-amber-50 px-2.5 py-0.5 text-[11px] font-semibold text-[#B87D2B]">
+                        {localizedOnlineLabel}
+                      </span>
+                    )}
+                  </>
+                ) : (
+                  <span className="rounded-full bg-[#EEF4F0] px-2.5 py-0.5 text-[11px] font-semibold text-[#163A2B]">
+                    {displayTableName}
+                  </span>
+                )}
+              </div>
+              <p className="mt-1 text-xs text-[#5A6560]">
+                {isOnline
+                  ? onlineFulfillment === "PICKUP"
+                    ? t.customer.pickupSubtitle
+                    : t.customer.deliverySubtitle
+                  : t.customer.dineInSubtitle}
+              </p>
+            </div>
 
             <button
               type="button"
               onClick={() => setIsOrdersOpen(true)}
-              className="relative inline-flex min-h-[44px] shrink-0 cursor-pointer items-center gap-1.5 whitespace-nowrap rounded-xl border border-[#E7ECE9] bg-[#FAFBF9] px-3 py-2 text-xs font-semibold text-[#1D2422] transition hover:border-[#163A2B] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#163A2B]"
+              className="relative inline-flex min-h-[40px] shrink-0 cursor-pointer items-center gap-1.5 whitespace-nowrap rounded-xl border border-[#E7ECE9] bg-[#FAFBF9] px-3 py-2 text-xs font-semibold text-[#1D2422] transition hover:border-[#163A2B] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#163A2B]"
             >
               <Clock className="h-4 w-4 shrink-0 text-[#163A2B]" />
-              <span>My Orders</span>
+              <span>{t.customer.myOrders}</span>
               {activeOrderCount > 0 && (
                 <span className="inline-flex h-5 min-w-5 items-center justify-center rounded-full bg-[#B87D2B] px-1.5 text-[11px] font-bold text-white">
                   {activeOrderCount}
                 </span>
               )}
             </button>
-          </div>
-
-          <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
-            {isOnline ? (
-              <>
-                <span className="rounded-full bg-[#EEF4F0] px-2.5 py-0.5 text-[11px] font-semibold text-[#163A2B]">
-                  {onlineFulfillment === "PICKUP" ? "Pickup" : "Delivery"}
-                </span>
-                {onlineLabel && (
-                  <span className="rounded-full bg-amber-50 px-2.5 py-0.5 text-[11px] font-semibold text-[#B87D2B]">
-                    {onlineLabel}
-                  </span>
-                )}
-              </>
-            ) : (
-              <span className="rounded-full bg-[#EEF4F0] px-2.5 py-0.5 text-[11px] font-semibold text-[#163A2B]">
-                {table?.name}
-              </span>
-            )}
-            <p className="text-xs text-[#5A6560]">
-              {isOnline
-                ? onlineFulfillment === "PICKUP"
-                  ? "Ready in ~15–20 mins"
-                  : "Delivered in ~30–40 mins"
-                : "Order directly to your table"}
-            </p>
           </div>
         </div>
 
@@ -502,32 +552,32 @@ export function CustomerMenuClient({
           <div className="mx-auto max-w-2xl px-4 pb-2.5">
             <div
               role="group"
-              aria-label="Order fulfillment method"
+              aria-label={t.customer.orderOnlineTitle}
               className="grid grid-cols-2 gap-2 rounded-2xl border border-[#E7ECE9] bg-[#FAFBF9] p-1"
             >
               <button
                 type="button"
                 onClick={() => setOnlineFulfillment("PICKUP")}
-                className={`inline-flex min-h-[44px] cursor-pointer items-center justify-center gap-2 rounded-xl px-3 py-2 text-xs font-semibold transition focus-visible:outline-2 focus-visible:outline-[#163A2B] ${
+                className={`inline-flex min-h-[44px] cursor-pointer items-center justify-center gap-1.5 rounded-xl px-2.5 py-2 text-center text-xs font-semibold leading-snug transition focus-visible:outline-2 focus-visible:outline-[#163A2B] ${
                   onlineFulfillment === "PICKUP"
                     ? "bg-[#163A2B] text-white shadow-sm"
                     : "text-[#5A6560] hover:text-[#1D2422]"
                 }`}
               >
                 <Store className="h-4 w-4 shrink-0" />
-                <span>Self Pickup</span>
+                <span>{t.customer.selfPickup}</span>
               </button>
               <button
                 type="button"
                 onClick={() => setOnlineFulfillment("DELIVERY")}
-                className={`inline-flex min-h-[44px] cursor-pointer items-center justify-center gap-2 rounded-xl px-3 py-2 text-xs font-semibold transition focus-visible:outline-2 focus-visible:outline-[#163A2B] ${
+                className={`inline-flex min-h-[44px] cursor-pointer items-center justify-center gap-1.5 rounded-xl px-2.5 py-2 text-center text-xs font-semibold leading-snug transition focus-visible:outline-2 focus-visible:outline-[#163A2B] ${
                   onlineFulfillment === "DELIVERY"
                     ? "bg-[#163A2B] text-white shadow-sm"
                     : "text-[#5A6560] hover:text-[#1D2422]"
                 }`}
               >
                 <Truck className="h-4 w-4 shrink-0" />
-                <span>Delivery (Free)</span>
+                <span>{t.customer.deliveryFree}</span>
               </button>
             </div>
           </div>
@@ -541,7 +591,7 @@ export function CustomerMenuClient({
               type="text"
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
-              placeholder="Search dishes or tags..."
+              placeholder={t.customer.searchPlaceholder}
               className="min-h-[44px] w-full rounded-xl border border-[#E7ECE9] bg-[#FAFBF9] py-2.5 pl-9 pr-3 text-sm text-[#1D2422] outline-none transition focus:border-[#163A2B] focus:bg-white"
             />
           </div>
@@ -552,26 +602,26 @@ export function CustomerMenuClient({
                 <button
                   type="button"
                   onClick={() => setActiveCategoryId("ALL")}
-                  className={`min-h-[40px] shrink-0 cursor-pointer rounded-full px-4 py-2 text-xs font-medium transition ${
+                  className={`min-h-[40px] shrink-0 cursor-pointer whitespace-nowrap rounded-full px-4 py-2 text-xs font-medium transition ${
                     activeCategoryId === "ALL"
                       ? "bg-[#163A2B] text-white"
                       : "border border-[#E7ECE9] bg-white text-[#5A6560] hover:text-[#1D2422]"
                   }`}
                 >
-                  All
+                  {t.customer.allCategories}
                 </button>
                 {categories.map((cat) => (
                   <button
                     key={cat.id}
                     type="button"
                     onClick={() => setActiveCategoryId(cat.id)}
-                    className={`min-h-[40px] shrink-0 cursor-pointer rounded-full px-4 py-2 text-xs font-medium transition ${
+                    className={`min-h-[40px] shrink-0 cursor-pointer whitespace-nowrap rounded-full px-4 py-2 text-xs font-medium transition ${
                       activeCategoryId === cat.id
                         ? "bg-[#163A2B] text-white"
                         : "border border-[#E7ECE9] bg-white text-[#5A6560] hover:text-[#1D2422]"
                     }`}
                   >
-                    {cat.name}
+                    {translateCategoryName(cat.name, lang, cat.nameTranslations)}
                   </button>
                 ))}
               </div>
@@ -589,41 +639,47 @@ export function CustomerMenuClient({
         {filteredCategories.length === 0 ? (
           <div className="rounded-2xl border border-[#E7ECE9] bg-white p-10 text-center">
             <p className="text-sm font-medium text-[#1D2422]">
-              No matching dishes found
+              {t.customer.noDishesTitle}
             </p>
             <p className="mt-1 text-xs text-[#5A6560]">
-              Try clearing your search or switching categories.
+              {t.customer.noDishesDesc}
             </p>
           </div>
         ) : (
           filteredCategories.map((category) => (
             <section key={category.id}>
               <h2 className="font-display mb-3 text-2xl font-semibold text-[#1D2422]">
-                {category.name}
+                {translateCategoryName(category.name, lang, category.nameTranslations)}
               </h2>
               <div className="divide-y divide-[#E7ECE9] overflow-hidden rounded-2xl border border-[#E7ECE9] bg-white">
                 {category.items.map((item) => {
                   const qty = cart[item.id]?.quantity ?? 0;
                   const tags = item.tags
                     .split(",")
-                    .map((t) => t.trim())
+                    .map((tg) => tg.trim())
                     .filter(Boolean);
+                  const localizedDish = translateDish(
+                    item.name,
+                    item.description,
+                    lang,
+                    item.translations
+                  );
 
                   return (
                     <div
                       key={item.id}
-                      className={`flex items-start justify-between gap-4 p-4 transition ${
+                      className={`flex items-start justify-between gap-3 p-4 transition sm:gap-4 ${
                         !item.isAvailable ? "bg-stone-50/70 opacity-65" : ""
                       }`}
                     >
                       <div className="min-w-0 flex-1">
-                        <div className="flex flex-wrap items-center gap-2">
+                        <div className="flex flex-wrap items-center gap-1.5">
                           <h3 className="text-base font-semibold text-[#1D2422]">
-                            {item.name}
+                            {localizedDish.name}
                           </h3>
                           {!item.isAvailable && (
                             <span className="rounded-md bg-stone-200 px-2 py-0.5 text-[11px] font-semibold text-stone-700">
-                              Sold Out
+                              {t.customer.soldOut}
                             </span>
                           )}
                           {tags.map((tag) => (
@@ -631,13 +687,13 @@ export function CustomerMenuClient({
                               key={tag}
                               className="rounded-md bg-[#EEF4F0] px-2 py-0.5 text-[11px] font-medium text-[#163A2B]"
                             >
-                              {tag}
+                              {translateTag(tag, lang)}
                             </span>
                           ))}
                         </div>
-                        {item.description && (
+                        {localizedDish.description && (
                           <p className="mt-1 text-sm leading-relaxed text-[#5A6560]">
-                            {item.description}
+                            {localizedDish.description}
                           </p>
                         )}
                         <p className="tabular-nums mt-2 text-sm font-semibold text-[#163A2B]">
@@ -649,7 +705,7 @@ export function CustomerMenuClient({
                         {item.imageUrl && (
                           <img
                             src={item.imageUrl}
-                            alt={item.name}
+                            alt={localizedDish.name}
                             className="h-20 w-20 rounded-xl border border-[#E7ECE9] object-cover sm:h-28 sm:w-28"
                           />
                         )}
@@ -659,18 +715,18 @@ export function CustomerMenuClient({
                             <button
                               type="button"
                               onClick={() => addToCart(item)}
-                              aria-label={`Add ${item.name}`}
+                              aria-label={`${t.customer.addBtn} ${localizedDish.name}`}
                               className="inline-flex min-h-[40px] min-w-[78px] cursor-pointer items-center justify-center gap-1.5 rounded-xl border border-[#163A2B] bg-white px-3.5 py-2 text-xs font-semibold text-[#163A2B] transition hover:bg-[#163A2B] hover:text-white"
                             >
-                              <Plus className="h-3.5 w-3.5" />
-                              <span>Add</span>
+                              <Plus className="h-3.5 w-3.5 shrink-0" />
+                              <span>{t.customer.addBtn}</span>
                             </button>
                           ) : (
                             <div className="inline-flex items-center gap-1 rounded-xl bg-[#163A2B] p-1 text-white">
                               <button
                                 type="button"
                                 onClick={() => decrementCart(item.id)}
-                                aria-label={`Decrease ${item.name}`}
+                                aria-label={`${t.common.decreaseQty} - ${localizedDish.name}`}
                                 className="inline-flex min-h-[38px] min-w-[38px] cursor-pointer items-center justify-center rounded-lg hover:bg-white/15"
                               >
                                 <Minus className="h-4 w-4" />
@@ -681,7 +737,7 @@ export function CustomerMenuClient({
                               <button
                                 type="button"
                                 onClick={() => addToCart(item)}
-                                aria-label={`Increase ${item.name}`}
+                                aria-label={`${t.common.increaseQty} - ${localizedDish.name}`}
                                 className="inline-flex min-h-[38px] min-w-[38px] cursor-pointer items-center justify-center rounded-lg hover:bg-white/15"
                               >
                                 <Plus className="h-4 w-4" />
@@ -690,7 +746,7 @@ export function CustomerMenuClient({
                           )
                         ) : (
                           <span className="text-xs font-medium text-stone-400">
-                            Unavailable
+                            {t.customer.unavailable}
                           </span>
                         )}
                       </div>
@@ -710,15 +766,15 @@ export function CustomerMenuClient({
             <button
               type="button"
               onClick={() => setIsCartOpen(true)}
-              className="flex w-full items-center justify-between rounded-2xl bg-[#163A2B] px-5 py-3.5 text-white shadow-lg transition hover:bg-[#1E4D39]"
+              className="flex min-h-[48px] w-full cursor-pointer items-center justify-between gap-3 rounded-2xl bg-[#163A2B] px-5 py-3 text-white shadow-lg transition hover:bg-[#1E4D39]"
             >
               <div className="flex items-center gap-3">
-                <span className="flex h-7 w-7 items-center justify-center rounded-lg bg-white/15 text-xs font-bold">
+                <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-white/15 text-xs font-bold">
                   {totalCartCount}
                 </span>
-                <span className="text-sm font-semibold">View Order</span>
+                <span className="text-sm font-semibold">{t.customer.viewOrder}</span>
               </div>
-              <span className="tabular-nums text-sm font-bold">
+              <span className="tabular-nums shrink-0 text-sm font-bold">
                 {formatCents(totals.subtotalCents)}
               </span>
             </button>
@@ -731,19 +787,21 @@ export function CustomerMenuClient({
         <div className="fixed inset-0 z-50 flex items-end justify-center bg-black/40 sm:items-center">
           <div className="max-h-[90vh] w-full max-w-lg overflow-y-auto rounded-t-3xl bg-white p-4 sm:rounded-3xl sm:p-6">
             <div className="mb-4 flex items-center justify-between border-b border-[#E7ECE9] pb-3">
-              <div className="flex items-center gap-2">
-                <ShoppingBag className="h-5 w-5 text-[#163A2B]" />
+              <div className="flex min-w-0 items-center gap-2">
+                <ShoppingBag className="h-5 w-5 shrink-0 text-[#163A2B]" />
                 <h2 className="font-display text-xl font-semibold text-[#1D2422]">
                   {isOnline
-                    ? `Your ${onlineFulfillment === "PICKUP" ? "Pickup" : "Delivery"} Order`
-                    : `Your Order · ${table?.name}`}
+                    ? onlineFulfillment === "PICKUP"
+                      ? t.customer.yourPickupOrder
+                      : t.customer.yourDeliveryOrder
+                    : `${t.customer.yourOrderTable} · ${displayTableName}`}
                 </h2>
               </div>
               <button
                 type="button"
-                aria-label="Close cart"
+                aria-label={t.common.close}
                 onClick={() => setIsCartOpen(false)}
-                className="inline-flex min-h-[44px] min-w-[44px] cursor-pointer items-center justify-center rounded-lg p-1.5 text-[#5A6560] hover:bg-[#FAFBF9]"
+                className="inline-flex min-h-[44px] min-w-[44px] shrink-0 cursor-pointer items-center justify-center rounded-lg p-1.5 text-[#5A6560] hover:bg-[#FAFBF9]"
               >
                 <X className="h-5 w-5" />
               </button>
@@ -761,26 +819,26 @@ export function CustomerMenuClient({
                         deliveryAddress: undefined,
                       }));
                     }}
-                    className={`inline-flex min-h-[44px] cursor-pointer items-center justify-center gap-1.5 rounded-lg text-xs font-semibold transition ${
+                    className={`inline-flex min-h-[44px] cursor-pointer items-center justify-center gap-1.5 rounded-lg px-2 py-2 text-center text-xs font-semibold leading-snug transition ${
                       onlineFulfillment === "PICKUP"
                         ? "bg-[#163A2B] text-white"
                         : "text-[#5A6560] hover:text-[#1D2422]"
                     }`}
                   >
-                    <Store className="h-3.5 w-3.5" />
-                    <span>Pickup</span>
+                    <Store className="h-3.5 w-3.5 shrink-0" />
+                    <span>{t.customer.pickupShort}</span>
                   </button>
                   <button
                     type="button"
                     onClick={() => setOnlineFulfillment("DELIVERY")}
-                    className={`inline-flex min-h-[44px] cursor-pointer items-center justify-center gap-1.5 rounded-lg text-xs font-semibold transition ${
+                    className={`inline-flex min-h-[44px] cursor-pointer items-center justify-center gap-1.5 rounded-lg px-2 py-2 text-center text-xs font-semibold leading-snug transition ${
                       onlineFulfillment === "DELIVERY"
                         ? "bg-[#163A2B] text-white"
                         : "text-[#5A6560] hover:text-[#1D2422]"
                     }`}
                   >
-                    <Truck className="h-3.5 w-3.5" />
-                    <span>Delivery</span>
+                    <Truck className="h-3.5 w-3.5 shrink-0" />
+                    <span>{t.customer.deliveryShort}</span>
                   </button>
                 </div>
               )}
@@ -795,27 +853,27 @@ export function CustomerMenuClient({
                   >
                     <div className="flex items-center gap-1.5 font-semibold">
                       <AlertCircle className="h-4 w-4 shrink-0" />
-                      <span>Please check the following before placing your order:</span>
+                      <span>{t.customer.errorSummaryTitle}</span>
                     </div>
                     <ul className="mt-1.5 list-disc space-y-1 pl-5">
                       {fieldErrors.customerName && (
                         <li>
                           <a href="#online-customer-name" className="inline-block py-1 underline">
-                            {fieldErrors.customerName}
+                            {t.customer[fieldErrors.customerName]}
                           </a>
                         </li>
                       )}
                       {fieldErrors.customerPhone && (
                         <li>
                           <a href="#online-customer-phone" className="inline-block py-1 underline">
-                            {fieldErrors.customerPhone}
+                            {t.customer[fieldErrors.customerPhone]}
                           </a>
                         </li>
                       )}
                       {fieldErrors.deliveryAddress && (
                         <li>
                           <a href="#online-delivery-address" className="inline-block py-1 underline">
-                            {fieldErrors.deliveryAddress}
+                            {t.customer[fieldErrors.deliveryAddress]}
                           </a>
                         </li>
                       )}
@@ -824,56 +882,66 @@ export function CustomerMenuClient({
                   </div>
                 )}
 
-              {cartEntries.map((entry) => (
-                <div
-                  key={entry.item.id}
-                  className="rounded-xl border border-[#E7ECE9] bg-[#FAFBF9] p-3.5"
-                >
-                  <div className="flex items-center justify-between gap-3">
-                    <div className="min-w-0">
-                      <p className="text-sm font-semibold text-[#1D2422]">
-                        {entry.item.name}
-                      </p>
-                      <p className="tabular-nums text-xs text-[#5A6560]">
-                        {formatCents(entry.item.priceCents)} each
-                      </p>
+              {cartEntries.map((entry) => {
+                const localizedDish = translateDish(
+                  entry.item.name,
+                  entry.item.description,
+                  lang,
+                  entry.item.translations
+                );
+                return (
+                  <div
+                    key={entry.item.id}
+                    className="rounded-xl border border-[#E7ECE9] bg-[#FAFBF9] p-3.5"
+                  >
+                    <div className="flex items-center justify-between gap-3">
+                      <div className="min-w-0">
+                        <p className="text-sm font-semibold text-[#1D2422]">
+                          {localizedDish.name}
+                        </p>
+                        <p className="tabular-nums text-xs text-[#5A6560]">
+                          {formatCents(entry.item.priceCents)} / {t.common.each}
+                        </p>
+                      </div>
+                      <div className="flex shrink-0 items-center gap-2">
+                        <button
+                          type="button"
+                          aria-label={`${t.common.decreaseQty} - ${localizedDish.name}`}
+                          onClick={() => decrementCart(entry.item.id)}
+                          className="inline-flex min-h-[40px] min-w-[40px] cursor-pointer items-center justify-center rounded-lg border border-[#E7ECE9] bg-white text-[#1D2422]"
+                        >
+                          <Minus className="h-4 w-4" />
+                        </button>
+                        <span className="tabular-nums min-w-5 text-center text-sm font-semibold">
+                          {entry.quantity}
+                        </span>
+                        <button
+                          type="button"
+                          aria-label={`${t.common.increaseQty} - ${localizedDish.name}`}
+                          onClick={() => addToCart(entry.item)}
+                          className="inline-flex min-h-[40px] min-w-[40px] cursor-pointer items-center justify-center rounded-lg border border-[#E7ECE9] bg-white text-[#1D2422]"
+                        >
+                          <Plus className="h-4 w-4" />
+                        </button>
+                      </div>
                     </div>
-                    <div className="flex shrink-0 items-center gap-2">
-                      <button
-                        type="button"
-                        aria-label={`Decrease ${entry.item.name}`}
-                        onClick={() => decrementCart(entry.item.id)}
-                        className="inline-flex min-h-[40px] min-w-[40px] cursor-pointer items-center justify-center rounded-lg border border-[#E7ECE9] bg-white text-[#1D2422]"
-                      >
-                        <Minus className="h-4 w-4" />
-                      </button>
-                      <span className="tabular-nums min-w-5 text-center text-sm font-semibold">
-                        {entry.quantity}
-                      </span>
-                      <button
-                        type="button"
-                        aria-label={`Increase ${entry.item.name}`}
-                        onClick={() => addToCart(entry.item)}
-                        className="inline-flex min-h-[40px] min-w-[40px] cursor-pointer items-center justify-center rounded-lg border border-[#E7ECE9] bg-white text-[#1D2422]"
-                      >
-                        <Plus className="h-4 w-4" />
-                      </button>
-                    </div>
+                    <input
+                      type="text"
+                      value={entry.notes}
+                      onChange={(e) => updateItemNotes(entry.item.id, e.target.value)}
+                      placeholder={t.customer.specialNotePlaceholder}
+                      className="mt-2.5 min-h-[40px] w-full rounded-lg border border-[#E7ECE9] bg-white px-3 py-2 text-xs text-[#1D2422] outline-none focus:border-[#163A2B]"
+                    />
                   </div>
-                  <input
-                    type="text"
-                    value={entry.notes}
-                    onChange={(e) => updateItemNotes(entry.item.id, e.target.value)}
-                    placeholder="Special note (e.g., no onions)..."
-                    className="mt-2.5 min-h-[40px] w-full rounded-lg border border-[#E7ECE9] bg-white px-3 py-2 text-xs text-[#1D2422] outline-none focus:border-[#163A2B]"
-                  />
-                </div>
-              ))}
+                );
+              })}
 
               {isOnline && (
                 <div className="space-y-3 rounded-2xl border border-[#E7ECE9] bg-[#FAFBF9] p-3.5 sm:p-4">
                   <p className="text-xs font-semibold uppercase tracking-wide text-[#5A6560]">
-                    Contact &amp; {onlineFulfillment === "PICKUP" ? "Pickup" : "Delivery"} Details
+                    {onlineFulfillment === "PICKUP"
+                      ? t.customer.contactAndPickup
+                      : t.customer.contactAndDelivery}
                   </p>
 
                   <div>
@@ -881,8 +949,8 @@ export function CustomerMenuClient({
                       htmlFor="online-customer-name"
                       className="mb-1 flex items-center gap-1.5 text-xs font-medium text-[#1D2422]"
                     >
-                      <UserIcon className="h-3.5 w-3.5 text-[#5A6560]" />
-                      <span>Full Name *</span>
+                      <UserIcon className="h-3.5 w-3.5 shrink-0 text-[#5A6560]" />
+                      <span>{t.customer.fullName}</span>
                     </label>
                     <input
                       id="online-customer-name"
@@ -890,7 +958,7 @@ export function CustomerMenuClient({
                       value={customerName}
                       onChange={(e) => setCustomerName(e.target.value)}
                       onBlur={(e) => handleFieldBlur("customerName", e.target.value)}
-                      placeholder="e.g., Alex Chen"
+                      placeholder={t.customer.fullNamePlaceholder}
                       className={`min-h-[44px] w-full rounded-xl border bg-white px-3 py-2.5 text-sm text-[#1D2422] outline-none transition ${
                         fieldErrors.customerName
                           ? "border-red-400 focus:border-red-500"
@@ -899,7 +967,7 @@ export function CustomerMenuClient({
                     />
                     {fieldErrors.customerName && (
                       <p className="mt-1 text-xs text-red-600">
-                        {fieldErrors.customerName}
+                        {t.customer[fieldErrors.customerName]}
                       </p>
                     )}
                   </div>
@@ -909,8 +977,8 @@ export function CustomerMenuClient({
                       htmlFor="online-customer-phone"
                       className="mb-1 flex items-center gap-1.5 text-xs font-medium text-[#1D2422]"
                     >
-                      <Phone className="h-3.5 w-3.5 text-[#5A6560]" />
-                      <span>Phone Number *</span>
+                      <Phone className="h-3.5 w-3.5 shrink-0 text-[#5A6560]" />
+                      <span>{t.customer.phoneNumber}</span>
                     </label>
                     <input
                       id="online-customer-phone"
@@ -918,7 +986,7 @@ export function CustomerMenuClient({
                       value={customerPhone}
                       onChange={(e) => setCustomerPhone(e.target.value)}
                       onBlur={(e) => handleFieldBlur("customerPhone", e.target.value)}
-                      placeholder="e.g., (555) 234-5678"
+                      placeholder={t.customer.phonePlaceholder}
                       className={`min-h-[44px] w-full rounded-xl border bg-white px-3 py-2.5 text-sm text-[#1D2422] outline-none transition ${
                         fieldErrors.customerPhone
                           ? "border-red-400 focus:border-red-500"
@@ -927,7 +995,7 @@ export function CustomerMenuClient({
                     />
                     {fieldErrors.customerPhone && (
                       <p className="mt-1 text-xs text-red-600">
-                        {fieldErrors.customerPhone}
+                        {t.customer[fieldErrors.customerPhone]}
                       </p>
                     )}
                   </div>
@@ -938,8 +1006,8 @@ export function CustomerMenuClient({
                         htmlFor="online-pickup-time"
                         className="mb-1 flex items-center gap-1.5 text-xs font-medium text-[#1D2422]"
                       >
-                        <Clock className="h-3.5 w-3.5 text-[#5A6560]" />
-                        <span>Pickup Time</span>
+                        <Clock className="h-3.5 w-3.5 shrink-0 text-[#5A6560]" />
+                        <span>{t.customer.pickupTimeLabel}</span>
                       </label>
                       <select
                         id="online-pickup-time"
@@ -947,10 +1015,10 @@ export function CustomerMenuClient({
                         onChange={(e) => setPickupTime(e.target.value)}
                         className="min-h-[44px] w-full rounded-xl border border-[#E7ECE9] bg-white px-3 py-2.5 text-sm text-[#1D2422] outline-none focus:border-[#163A2B]"
                       >
-                        <option value="ASAP (15-20 mins)">ASAP (15-20 mins)</option>
-                        <option value="In 30 mins">In 30 mins</option>
-                        <option value="In 45 mins">In 45 mins</option>
-                        <option value="In 1 hour">In 1 hour</option>
+                        <option value="ASAP (15-20 mins)">{t.customer.pickupAsap}</option>
+                        <option value="In 30 mins">{t.customer.pickup30m}</option>
+                        <option value="In 45 mins">{t.customer.pickup45m}</option>
+                        <option value="In 1 hour">{t.customer.pickup1h}</option>
                       </select>
                     </div>
                   ) : (
@@ -959,8 +1027,8 @@ export function CustomerMenuClient({
                         htmlFor="online-delivery-address"
                         className="mb-1 flex items-center gap-1.5 text-xs font-medium text-[#1D2422]"
                       >
-                        <MapPin className="h-3.5 w-3.5 text-[#5A6560]" />
-                        <span>Delivery Address *</span>
+                        <MapPin className="h-3.5 w-3.5 shrink-0 text-[#5A6560]" />
+                        <span>{t.customer.deliveryAddressLabel}</span>
                       </label>
                       <textarea
                         id="online-delivery-address"
@@ -970,7 +1038,7 @@ export function CustomerMenuClient({
                         onBlur={(e) =>
                           handleFieldBlur("deliveryAddress", e.target.value)
                         }
-                        placeholder="Street, apt/suite & drop-off notes..."
+                        placeholder={t.customer.deliveryAddressPlaceholder}
                         className={`min-h-[76px] w-full rounded-xl border bg-white px-3 py-2.5 text-sm text-[#1D2422] outline-none transition ${
                           fieldErrors.deliveryAddress
                             ? "border-red-400 focus:border-red-500"
@@ -979,7 +1047,7 @@ export function CustomerMenuClient({
                       />
                       {fieldErrors.deliveryAddress && (
                         <p className="mt-1 text-xs text-red-600">
-                          {fieldErrors.deliveryAddress}
+                          {t.customer[fieldErrors.deliveryAddress]}
                         </p>
                       )}
                     </div>
@@ -989,45 +1057,45 @@ export function CustomerMenuClient({
 
               <div>
                 <label className="mb-1 block text-xs font-medium text-[#5A6560]">
-                  Kitchen Note (Optional)
+                  {t.customer.kitchenNoteLabel}
                 </label>
                 <textarea
                   rows={2}
                   value={orderNotes}
                   onChange={(e) => setOrderNotes(e.target.value)}
-                  placeholder="Allergies, cutlery requests, or pacing..."
+                  placeholder={t.customer.kitchenNotePlaceholder}
                   className="w-full rounded-xl border border-[#E7ECE9] bg-[#FAFBF9] px-3 py-2 text-sm text-[#1D2422] outline-none focus:border-[#163A2B] focus:bg-white"
                 />
               </div>
 
               <div className="space-y-1.5 border-t border-[#E7ECE9] pt-3 text-sm">
                 <div className="flex justify-between text-[#5A6560]">
-                  <span>Subtotal</span>
+                  <span>{t.common.subtotal}</span>
                   <span className="tabular-nums">{formatCents(totals.subtotalCents)}</span>
                 </div>
                 {isOnline && onlineFulfillment === "DELIVERY" && (
                   <div className="flex justify-between text-[#5A6560]">
-                    <span>Delivery Fee</span>
+                    <span>{t.customer.deliveryFee}</span>
                     <span className="tabular-nums font-medium text-emerald-700">
                       {totals.deliveryFeeCents === 0
-                        ? "Free ($0.00)"
+                        ? t.common.freeZero
                         : formatCents(totals.deliveryFeeCents)}
                     </span>
                   </div>
                 )}
                 <div className="flex justify-between text-[#5A6560]">
-                  <span>Tax (8%)</span>
+                  <span>{t.common.tax}</span>
                   <span className="tabular-nums">{formatCents(totals.taxCents)}</span>
                 </div>
-                <div className="flex justify-between text-base font-bold text-[#1D2422]">
+                <div className="flex justify-between gap-2 text-base font-bold text-[#1D2422]">
                   <span>
                     {isOnline
                       ? onlineFulfillment === "PICKUP"
-                        ? "Total (Pay at Pickup)"
-                        : "Total (Pay on Delivery)"
-                      : "Total (Pay at Counter)"}
+                        ? t.customer.totalPayPickup
+                        : t.customer.totalPayDelivery
+                      : t.customer.totalPayCounter}
                   </span>
-                  <span className="tabular-nums text-[#163A2B]">
+                  <span className="tabular-nums shrink-0 text-[#163A2B]">
                     {formatCents(totals.totalCents)}
                   </span>
                 </div>
@@ -1045,7 +1113,7 @@ export function CustomerMenuClient({
                 onClick={handlePlaceOrder}
                 className="min-h-[48px] w-full cursor-pointer rounded-xl bg-[#163A2B] py-3.5 text-sm font-semibold text-white transition hover:bg-[#1E4D39] disabled:opacity-60"
               >
-                {isSubmitting ? "Sending to Kitchen..." : "Place Order"}
+                {isSubmitting ? t.customer.sendingToKitchen : t.customer.placeOrder}
               </button>
             </div>
           </div>
@@ -1055,24 +1123,26 @@ export function CustomerMenuClient({
       {/* My Orders Drawer */}
       {isOrdersOpen && (
         <div className="fixed inset-0 z-50 flex items-end justify-center bg-black/40 sm:items-center">
-          <div className="max-h-[90vh] w-full max-w-lg overflow-y-auto rounded-t-3xl bg-white p-6 sm:rounded-3xl">
+          <div className="max-h-[90vh] w-full max-w-lg overflow-y-auto rounded-t-3xl bg-white p-4 sm:rounded-3xl sm:p-6">
             <div className="mb-4 flex items-center justify-between border-b border-[#E7ECE9] pb-3">
-              <div>
+              <div className="min-w-0">
                 <h2 className="font-display text-xl font-semibold text-[#1D2422]">
-                  {isOnline ? "My Online Orders" : `Table Orders · ${table?.name}`}
+                  {isOnline
+                    ? t.customer.myOnlineOrders
+                    : `${t.customer.tableOrders} · ${displayTableName}`}
                 </h2>
                 <p className="text-xs text-[#5A6560]">
-                  Live kitchen status updates automatically
+                  {t.customer.liveStatusNote}
                 </p>
               </div>
               <button
                 type="button"
-                aria-label="Close orders"
+                aria-label={t.common.close}
                 onClick={() => {
                   setIsOrdersOpen(false);
                   setJustPlacedOrderNumber("");
                 }}
-                className="inline-flex min-h-[44px] min-w-[44px] cursor-pointer items-center justify-center rounded-lg p-1.5 text-[#5A6560] hover:bg-[#FAFBF9]"
+                className="inline-flex min-h-[44px] min-w-[44px] shrink-0 cursor-pointer items-center justify-center rounded-lg p-1.5 text-[#5A6560] hover:bg-[#FAFBF9]"
               >
                 <X className="h-5 w-5" />
               </button>
@@ -1082,40 +1152,41 @@ export function CustomerMenuClient({
               <div className="mb-4 flex items-center gap-2.5 rounded-xl border border-emerald-200 bg-emerald-50 p-3 text-xs text-emerald-800">
                 <Sparkles className="h-4 w-4 shrink-0" />
                 <span>
-                  Order <strong>{justPlacedOrderNumber}</strong> sent to the kitchen!
+                  {t.customer.orderSentBannerPrefix}{" "}
+                  <strong>{justPlacedOrderNumber}</strong>{" "}
+                  {t.customer.orderSentBannerSuffix}
                 </span>
               </div>
             )}
 
             {orders.length === 0 ? (
               <div className="py-10 text-center text-sm text-[#5A6560]">
-                {isOnline
-                  ? "No online orders placed from this browser yet."
-                  : "No orders placed for this table yet."}
+                {isOnline ? t.customer.noOnlineOrders : t.customer.noTableOrders}
               </div>
             ) : (
               <div className="space-y-4">
                 {orders.map((order) => {
                   const meta = STATUS_META[order.status] ?? STATUS_META.PENDING;
                   const StatusIcon = meta.icon;
-                  const statusLabel = getOrderStatusLabel(
+                  const statusLabel = translateOrderStatus(
                     order.status,
-                    order.orderType
+                    order.orderType,
+                    lang
                   );
                   return (
                     <div
                       key={order.id}
                       className="rounded-2xl border border-[#E7ECE9] bg-[#FAFBF9] p-4"
                     >
-                      <div className="flex items-center justify-between gap-2">
+                      <div className="flex flex-wrap items-start justify-between gap-2">
                         <div>
-                          <div className="flex items-center gap-2">
+                          <div className="flex flex-wrap items-center gap-2">
                             <p className="text-sm font-bold text-[#1D2422]">
                               {order.orderNumber}
                             </p>
                             {isOnline && (
                               <span className="rounded-md bg-[#EEF4F0] px-2 py-0.5 text-[11px] font-semibold text-[#163A2B]">
-                                {getOrderTypeLabel(order.orderType)}
+                                {translateChannel(order.orderType, lang)}
                               </span>
                             )}
                           </div>
@@ -1124,20 +1195,23 @@ export function CustomerMenuClient({
                               hour: "2-digit",
                               minute: "2-digit",
                             })}
-                            {order.pickupTime ? ` · ${order.pickupTime}` : ""}
+                            {order.pickupTime
+                              ? ` · ${translatePickupWindow(order.pickupTime, lang)}`
+                              : ""}
                           </p>
                         </div>
                         <span
                           className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-xs font-semibold ${meta.badgeClass}`}
                         >
-                          <StatusIcon className="h-3.5 w-3.5" />
+                          <StatusIcon className="h-3.5 w-3.5 shrink-0" />
                           <span>{statusLabel}</span>
                         </span>
                       </div>
 
                       {order.orderType === "PICKUP" && order.pickupTime && (
                         <p className="mt-2 text-xs text-[#5A6560]">
-                          Pickup window: {order.pickupTime}
+                          {t.customer.pickupWindow}:{" "}
+                          {translatePickupWindow(order.pickupTime, lang)}
                         </p>
                       )}
 
@@ -1145,14 +1219,19 @@ export function CustomerMenuClient({
                         {order.items.map((item) => (
                           <li key={item.id} className="flex justify-between gap-2">
                             <span className="text-[#1D2422]">
-                              {item.quantity}× {item.nameSnapshot}
+                              {item.quantity}×{" "}
+                              {translateOrderItemName(
+                                item.nameSnapshot,
+                                lang,
+                                item.nameTranslationsSnapshot
+                              )}
                               {item.notes && (
                                 <span className="block text-xs text-[#5A6560]">
-                                  Note: {item.notes}
+                                  {t.common.notePrefix}: {item.notes}
                                 </span>
                               )}
                             </span>
-                            <span className="tabular-nums font-medium text-[#1D2422]">
+                            <span className="tabular-nums shrink-0 font-medium text-[#1D2422]">
                               {formatCents(item.unitPriceCents * item.quantity)}
                             </span>
                           </li>
@@ -1160,7 +1239,7 @@ export function CustomerMenuClient({
                       </ul>
 
                       <div className="mt-3 flex justify-between border-t border-[#E7ECE9] pt-2.5 text-sm font-bold text-[#1D2422]">
-                        <span>Total (incl. tax)</span>
+                        <span>{t.customer.totalInclTax}</span>
                         <span className="tabular-nums text-[#163A2B]">
                           {formatCents(order.totalCents)}
                         </span>

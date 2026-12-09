@@ -22,11 +22,16 @@ import {
   Clock,
   User as UserIcon,
 } from "lucide-react";
+import { formatCents } from "@/lib/format";
+import { LanguageSwitcher, useLanguage } from "@/components/LanguageProvider";
 import {
-  formatCents,
-  getOrderStatusLabel,
-  getOrderTypeLabel,
-} from "@/lib/format";
+  translateChannel,
+  translateOrderItemName,
+  translateOrderStatus,
+  translatePaymentMethod,
+  translatePickupWindow,
+  translateTableName,
+} from "@/lib/i18n";
 
 interface StaffUser {
   id: string;
@@ -38,6 +43,7 @@ interface StaffUser {
 interface OrderItemRecord {
   id: string;
   nameSnapshot: string;
+  nameTranslationsSnapshot?: unknown;
   unitPriceCents: number;
   quantity: number;
   notes: string;
@@ -65,6 +71,7 @@ interface OrderRecord {
     id: string;
     code: string;
     name: string;
+    nameTranslations?: unknown;
   } | null;
   items: OrderItemRecord[];
   acceptedBy: { id: string; name: string } | null;
@@ -86,6 +93,7 @@ interface ReceiptRecord {
     id: string;
     code: string;
     name: string;
+    nameTranslations?: unknown;
   } | null;
   issuedBy: {
     id: string;
@@ -111,6 +119,7 @@ const STATUS_BADGES: Record<string, string> = {
 
 export function StaffWorkbenchClient({ user }: { user: StaffUser }) {
   const router = useRouter();
+  const { lang, t } = useLanguage();
   const [activeTab, setActiveTab] = useState<"ORDERS" | "RECEIPTS">("ORDERS");
   const [statusFilter, setStatusFilter] = useState<string>("ACTIVE");
   const [orderTypeFilter, setOrderTypeFilter] = useState<string>("ALL");
@@ -188,13 +197,13 @@ export function StaffWorkbenchClient({ user }: { user: StaffUser }) {
       if (unpaid.length === 0) return;
       setCheckoutTarget({
         tableId: order.tableId,
-        label: `${order.table.name} (${order.table.code})`,
+        label: `${translateTableName(order.table.name, lang, order.table.nameTranslations)} (${order.table.code})`,
         orders: unpaid,
       });
     } else {
       setCheckoutTarget({
         tableId: null,
-        label: `${getOrderTypeLabel(order.orderType)} · ${order.customerName || order.orderNumber}`,
+        label: `${translateChannel(order.orderType, lang)} · ${order.customerName || order.orderNumber}`,
         orders: [order],
       });
     }
@@ -273,25 +282,26 @@ export function StaffWorkbenchClient({ user }: { user: StaffUser }) {
             <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-[#163A2B] text-white">
               <Utensils className="h-4 w-4" />
             </div>
-            <div className="min-w-0">
-              <h1 className="font-display truncate text-lg font-semibold text-[#1D2422] sm:text-xl">
-                Staff Workbench
+            <div className="min-w-0 flex-1">
+              <h1 className="font-display py-0.5 text-lg font-semibold leading-snug text-[#1D2422] sm:text-xl">
+                {t.staff.title}
               </h1>
-              <p className="truncate text-xs text-[#5A6560]">
-                Signed in as {user.name}
+              <p className="truncate py-0.5 text-xs text-[#5A6560]">
+                {t.staff.signedInAs} {user.name}
               </p>
             </div>
           </div>
 
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2">
+            <LanguageSwitcher compact />
             {user.role === "OWNER" && (
               <Link
                 href="/owner"
                 className="inline-flex min-h-[40px] items-center gap-1.5 whitespace-nowrap rounded-xl border border-[#E7ECE9] bg-[#FAFBF9] px-3 py-2 text-xs font-medium text-[#1D2422] hover:border-[#163A2B]"
               >
                 <Store className="h-3.5 w-3.5 shrink-0 text-[#163A2B]" />
-                <span className="sm:hidden">Owner</span>
-                <span className="hidden sm:inline">Owner Console</span>
+                <span className="sm:hidden">{t.staff.ownerShort}</span>
+                <span className="hidden sm:inline">{t.staff.ownerConsole}</span>
               </Link>
             )}
             <button
@@ -302,7 +312,7 @@ export function StaffWorkbenchClient({ user }: { user: StaffUser }) {
               <RefreshCw
                 className={`h-3.5 w-3.5 shrink-0 ${isRefreshing ? "animate-spin" : ""}`}
               />
-              <span>Refresh</span>
+              <span>{t.common.refresh}</span>
             </button>
             <button
               type="button"
@@ -310,7 +320,7 @@ export function StaffWorkbenchClient({ user }: { user: StaffUser }) {
               className="inline-flex min-h-[40px] cursor-pointer items-center gap-1.5 whitespace-nowrap rounded-xl border border-[#E7ECE9] bg-white px-3 py-2 text-xs font-medium text-[#5A6560] hover:text-red-700"
             >
               <LogOut className="h-3.5 w-3.5 shrink-0" />
-              <span>Sign Out</span>
+              <span>{t.common.signOut}</span>
             </button>
           </div>
         </div>
@@ -326,10 +336,10 @@ export function StaffWorkbenchClient({ user }: { user: StaffUser }) {
                 : "border-transparent text-[#5A6560] hover:text-[#1D2422]"
             }`}
           >
-            Live Orders
+            {t.staff.liveOrders}
             {pendingCount > 0 && (
               <span className="ml-2 rounded-full bg-[#B87D2B] px-2 py-0.5 text-[11px] font-bold text-white">
-                {pendingCount} new
+                {pendingCount} {t.staff.newBadge}
               </span>
             )}
           </button>
@@ -342,7 +352,7 @@ export function StaffWorkbenchClient({ user }: { user: StaffUser }) {
                 : "border-transparent text-[#5A6560] hover:text-[#1D2422]"
             }`}
           >
-            Receipts ({receipts.length})
+            {t.staff.receiptsTab} ({receipts.length})
           </button>
         </div>
       </header>
@@ -355,10 +365,10 @@ export function StaffWorkbenchClient({ user }: { user: StaffUser }) {
               <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
                 <div className="no-scrollbar -mx-4 flex gap-2 overflow-x-auto px-4 sm:mx-0 sm:flex-wrap sm:px-0">
                   {[
-                    { key: "ALL", label: "All Channels" },
-                    { key: "DINE_IN", label: "Dine-In" },
-                    { key: "PICKUP", label: "Online Pickup" },
-                    { key: "DELIVERY", label: "Online Delivery" },
+                    { key: "ALL", label: t.staff.allChannels },
+                    { key: "DINE_IN", label: t.staff.dineInChannel },
+                    { key: "PICKUP", label: t.staff.pickupChannel },
+                    { key: "DELIVERY", label: t.staff.deliveryChannel },
                   ].map((ch) => (
                     <button
                       key={ch.key}
@@ -381,7 +391,7 @@ export function StaffWorkbenchClient({ user }: { user: StaffUser }) {
                     type="text"
                     value={orderSearch}
                     onChange={(e) => setOrderSearch(e.target.value)}
-                    placeholder="Search customer, phone, order #..."
+                    placeholder={t.staff.searchOrdersPlaceholder}
                     className="min-h-[44px] w-full rounded-xl border border-[#E7ECE9] bg-white py-2.5 pl-9 pr-3 text-sm text-[#1D2422] outline-none focus:border-[#163A2B] sm:text-xs"
                   />
                 </div>
@@ -389,13 +399,13 @@ export function StaffWorkbenchClient({ user }: { user: StaffUser }) {
 
               <div className="no-scrollbar -mx-4 flex gap-2 overflow-x-auto px-4 sm:mx-0 sm:flex-wrap sm:px-0">
                 {[
-                  { key: "ACTIVE", label: "All Active" },
-                  { key: "PENDING", label: "Pending" },
-                  { key: "ACCEPTED", label: "Accepted" },
-                  { key: "PREPARING", label: "Preparing" },
-                  { key: "SERVED", label: "Ready / Served" },
-                  { key: "PAID", label: "Paid" },
-                  { key: "ALL", label: "All Orders" },
+                  { key: "ACTIVE", label: t.staff.statusAllActive },
+                  { key: "PENDING", label: t.staff.statusPending },
+                  { key: "ACCEPTED", label: t.staff.statusAccepted },
+                  { key: "PREPARING", label: t.staff.statusPreparing },
+                  { key: "SERVED", label: t.staff.statusReadyServed },
+                  { key: "PAID", label: t.staff.statusPaid },
+                  { key: "ALL", label: t.staff.statusAllOrders },
                 ].map((pill) => (
                   <button
                     key={pill.key}
@@ -416,10 +426,10 @@ export function StaffWorkbenchClient({ user }: { user: StaffUser }) {
             {filteredOrders.length === 0 ? (
               <div className="rounded-2xl border border-[#E7ECE9] bg-white p-12 text-center">
                 <p className="text-base font-medium text-[#1D2422]">
-                  No orders in this view
+                  {t.staff.noOrdersTitle}
                 </p>
                 <p className="mt-1 text-sm text-[#5A6560]">
-                  New table QR and online orders will appear here automatically.
+                  {t.staff.noOrdersDesc}
                 </p>
               </div>
             ) : (
@@ -435,7 +445,12 @@ export function StaffWorkbenchClient({ user }: { user: StaffUser }) {
                           <div className="flex flex-wrap items-center gap-2">
                             {order.table ? (
                               <span className="rounded-lg bg-[#EEF4F0] px-2.5 py-1 text-xs font-bold text-[#163A2B]">
-                                {order.table.name} ({order.table.code})
+                                {translateTableName(
+                                  order.table.name,
+                                  lang,
+                                  order.table.nameTranslations
+                                )}{" "}
+                                ({order.table.code})
                               </span>
                             ) : (
                               <span
@@ -445,7 +460,7 @@ export function StaffWorkbenchClient({ user }: { user: StaffUser }) {
                                     : "bg-amber-50 text-[#B87D2B]"
                                 }`}
                               >
-                                {getOrderTypeLabel(order.orderType)}
+                                {translateChannel(order.orderType, lang)}
                               </span>
                             )}
                             <span className="text-xs font-medium text-[#5A6560]">
@@ -464,36 +479,39 @@ export function StaffWorkbenchClient({ user }: { user: StaffUser }) {
                             STATUS_BADGES[order.status] ?? STATUS_BADGES.PENDING
                           }`}
                         >
-                          {getOrderStatusLabel(order.status, order.orderType)}
+                          {translateOrderStatus(order.status, order.orderType, lang)}
                         </span>
                       </div>
 
                       {order.orderType !== "DINE_IN" && (
                         <div className="mt-3 space-y-1.5 rounded-xl border border-[#E7ECE9] bg-[#FAFBF9] p-3 text-xs text-[#1D2422]">
-                          <div className="flex items-center justify-between gap-2">
+                          <div className="flex flex-wrap items-center justify-between gap-2">
                             <span className="inline-flex items-center gap-1.5 font-bold text-[#1D2422]">
-                              <UserIcon className="h-3.5 w-3.5 text-[#163A2B]" />
-                              <span>{order.customerName || "Online Guest"}</span>
+                              <UserIcon className="h-3.5 w-3.5 shrink-0 text-[#163A2B]" />
+                              <span>{order.customerName || t.staff.onlineGuest}</span>
                             </span>
                             {order.customerPhone && (
                               <a
                                 href={`tel:${order.customerPhone}`}
-                                className="inline-flex items-center gap-1 rounded-md bg-white px-2 py-0.5 font-medium text-[#163A2B] border border-[#E7ECE9] hover:border-[#163A2B]"
+                                className="inline-flex items-center gap-1 rounded-md border border-[#E7ECE9] bg-white px-2 py-0.5 font-medium text-[#163A2B] hover:border-[#163A2B]"
                               >
-                                <Phone className="h-3 w-3" />
+                                <Phone className="h-3 w-3 shrink-0" />
                                 <span>{order.customerPhone}</span>
                               </a>
                             )}
                           </div>
                           {order.orderType !== "DINE_IN" && order.qrSource && (
-                            <span className="rounded-md bg-[#EEF4F0] px-2 py-0.5 text-[11px] font-medium text-[#163A2B]">
+                            <span className="inline-block rounded-md bg-[#EEF4F0] px-2 py-0.5 text-[11px] font-medium text-[#163A2B]">
                               QR: {order.qrSource}
                             </span>
                           )}
                           {order.orderType === "PICKUP" && order.pickupTime && (
                             <p className="flex items-center gap-1.5 text-[#5A6560]">
                               <Clock className="h-3.5 w-3.5 shrink-0 text-[#B87D2B]" />
-                              <span>Pickup: {order.pickupTime}</span>
+                              <span>
+                                {t.staff.pickupAt}:{" "}
+                                {translatePickupWindow(order.pickupTime, lang)}
+                              </span>
                             </p>
                           )}
                           {order.orderType === "DELIVERY" && order.deliveryAddress && (
@@ -510,15 +528,20 @@ export function StaffWorkbenchClient({ user }: { user: StaffUser }) {
                           <li key={item.id} className="flex justify-between gap-2">
                             <div>
                               <span className="font-medium text-[#1D2422]">
-                                {item.quantity}× {item.nameSnapshot}
+                                {item.quantity}×{" "}
+                                {translateOrderItemName(
+                                  item.nameSnapshot,
+                                  lang,
+                                  item.nameTranslationsSnapshot
+                                )}
                               </span>
                               {item.notes && (
                                 <p className="text-xs text-[#B87D2B]">
-                                  Note: {item.notes}
+                                  {t.common.notePrefix}: {item.notes}
                                 </p>
                               )}
                             </div>
-                            <span className="tabular-nums text-[#5A6560]">
+                            <span className="tabular-nums shrink-0 text-[#5A6560]">
                               {formatCents(item.unitPriceCents * item.quantity)}
                             </span>
                           </li>
@@ -527,14 +550,14 @@ export function StaffWorkbenchClient({ user }: { user: StaffUser }) {
 
                       {order.notes && (
                         <div className="mt-3 rounded-xl bg-amber-50/70 px-3 py-2 text-xs text-[#8A5A17]">
-                          <strong>Kitchen Note:</strong> {order.notes}
+                          <strong>{t.staff.kitchenNote}:</strong> {order.notes}
                         </div>
                       )}
                     </div>
 
                     <div className="mt-4 border-t border-[#E7ECE9] pt-3">
                       <div className="mb-3 flex items-center justify-between text-sm font-bold">
-                        <span className="text-[#5A6560]">Total</span>
+                        <span className="text-[#5A6560]">{t.common.total}</span>
                         <span className="tabular-nums text-[#163A2B]">
                           {formatCents(order.totalCents)}
                         </span>
@@ -546,17 +569,17 @@ export function StaffWorkbenchClient({ user }: { user: StaffUser }) {
                             <button
                               type="button"
                               onClick={() => handleStatusChange(order.id, "ACCEPTED")}
-                              className="inline-flex min-h-[44px] flex-1 cursor-pointer items-center justify-center gap-1.5 rounded-xl bg-[#163A2B] px-3 py-2 text-xs font-semibold text-white hover:bg-[#1E4D39]"
+                              className="inline-flex min-h-[44px] flex-1 cursor-pointer items-center justify-center gap-1.5 rounded-xl bg-[#163A2B] px-3 py-2 text-center text-xs font-semibold text-white hover:bg-[#1E4D39]"
                             >
-                              <Check className="h-3.5 w-3.5" />
-                              <span>Accept Order</span>
+                              <Check className="h-3.5 w-3.5 shrink-0" />
+                              <span>{t.staff.acceptOrder}</span>
                             </button>
                             <button
                               type="button"
                               onClick={() => handleStatusChange(order.id, "CANCELLED")}
                               className="min-h-[44px] cursor-pointer rounded-xl border border-red-200 px-3.5 py-2 text-xs font-semibold text-red-700 hover:bg-red-50"
                             >
-                              Cancel
+                              {t.common.cancel}
                             </button>
                           </>
                         )}
@@ -565,10 +588,10 @@ export function StaffWorkbenchClient({ user }: { user: StaffUser }) {
                           <button
                             type="button"
                             onClick={() => handleStatusChange(order.id, "PREPARING")}
-                            className="inline-flex min-h-[44px] flex-1 cursor-pointer items-center justify-center gap-1.5 rounded-xl bg-indigo-600 px-3 py-2 text-xs font-semibold text-white hover:bg-indigo-700"
+                            className="inline-flex min-h-[44px] flex-1 cursor-pointer items-center justify-center gap-1.5 rounded-xl bg-indigo-600 px-3 py-2 text-center text-xs font-semibold text-white hover:bg-indigo-700"
                           >
-                            <ChefHat className="h-3.5 w-3.5" />
-                            <span>Start Preparing</span>
+                            <ChefHat className="h-3.5 w-3.5 shrink-0" />
+                            <span>{t.staff.startPreparing}</span>
                           </button>
                         )}
 
@@ -576,15 +599,15 @@ export function StaffWorkbenchClient({ user }: { user: StaffUser }) {
                           <button
                             type="button"
                             onClick={() => handleStatusChange(order.id, "SERVED")}
-                            className="inline-flex min-h-[44px] flex-1 cursor-pointer items-center justify-center gap-1.5 rounded-xl bg-emerald-700 px-3 py-2 text-xs font-semibold text-white hover:bg-emerald-800"
+                            className="inline-flex min-h-[44px] flex-1 cursor-pointer items-center justify-center gap-1.5 rounded-xl bg-emerald-700 px-3 py-2 text-center text-xs font-semibold text-white hover:bg-emerald-800"
                           >
-                            <Utensils className="h-3.5 w-3.5" />
+                            <Utensils className="h-3.5 w-3.5 shrink-0" />
                             <span>
                               {order.orderType === "PICKUP"
-                                ? "Mark Ready"
+                                ? t.staff.markReady
                                 : order.orderType === "DELIVERY"
-                                  ? "Out for Delivery"
-                                  : "Mark Served"}
+                                  ? t.staff.outForDelivery
+                                  : t.staff.markServed}
                             </span>
                           </button>
                         )}
@@ -593,10 +616,10 @@ export function StaffWorkbenchClient({ user }: { user: StaffUser }) {
                           <button
                             type="button"
                             onClick={() => openOrderCheckout(order)}
-                            className="inline-flex min-h-[44px] flex-1 cursor-pointer items-center justify-center gap-1.5 rounded-xl border border-[#163A2B] bg-white px-3 py-2 text-xs font-semibold text-[#163A2B] hover:bg-[#EEF4F0]"
+                            className="inline-flex min-h-[44px] flex-1 cursor-pointer items-center justify-center gap-1.5 rounded-xl border border-[#163A2B] bg-white px-3 py-2 text-center text-xs font-semibold text-[#163A2B] hover:bg-[#EEF4F0]"
                           >
-                            <ReceiptIcon className="h-3.5 w-3.5" />
-                            <span>Checkout &amp; Receipt</span>
+                            <ReceiptIcon className="h-3.5 w-3.5 shrink-0" />
+                            <span>{t.staff.checkoutAndReceipt}</span>
                           </button>
                         )}
 
@@ -609,10 +632,10 @@ export function StaffWorkbenchClient({ user }: { user: StaffUser }) {
                               );
                               if (found) setActiveReceipt(found);
                             }}
-                            className="inline-flex min-h-[44px] flex-1 cursor-pointer items-center justify-center gap-1.5 rounded-xl border border-[#E7ECE9] bg-[#FAFBF9] px-3 py-2 text-xs font-semibold text-[#1D2422] hover:border-[#163A2B]"
+                            className="inline-flex min-h-[44px] flex-1 cursor-pointer items-center justify-center gap-1.5 rounded-xl border border-[#E7ECE9] bg-[#FAFBF9] px-3 py-2 text-center text-xs font-semibold text-[#1D2422] hover:border-[#163A2B]"
                           >
-                            <ReceiptIcon className="h-3.5 w-3.5" />
-                            <span>View Receipt</span>
+                            <ReceiptIcon className="h-3.5 w-3.5 shrink-0" />
+                            <span>{t.staff.viewReceipt}</span>
                           </button>
                         )}
                       </div>
@@ -631,7 +654,7 @@ export function StaffWorkbenchClient({ user }: { user: StaffUser }) {
                   type="text"
                   value={receiptSearch}
                   onChange={(e) => setReceiptSearch(e.target.value)}
-                  placeholder="Search receipt #, customer, or table..."
+                  placeholder={t.staff.searchReceiptsPlaceholder}
                   className="min-h-[44px] w-full rounded-xl border border-[#E7ECE9] bg-white py-2.5 pl-9 pr-3 text-sm outline-none focus:border-[#163A2B]"
                 />
               </div>
@@ -641,7 +664,7 @@ export function StaffWorkbenchClient({ user }: { user: StaffUser }) {
             <div className="space-y-3 md:hidden">
               {filteredReceipts.length === 0 ? (
                 <div className="rounded-2xl border border-[#E7ECE9] bg-white p-10 text-center text-sm text-[#5A6560]">
-                  No receipts issued yet.
+                  {t.staff.noReceiptsYet}
                 </div>
               ) : (
                 filteredReceipts.map((receipt) => (
@@ -651,13 +674,13 @@ export function StaffWorkbenchClient({ user }: { user: StaffUser }) {
                   >
                     <div className="flex items-start justify-between gap-2">
                       <div className="min-w-0">
-                        <p className="truncate text-sm font-bold text-[#1D2422]">
+                        <p className="truncate py-0.5 text-sm font-bold text-[#1D2422]">
                           {receipt.receiptNumber}
                         </p>
                         <p className="mt-0.5 text-xs text-[#5A6560]">
                           {receipt.table
-                            ? `${receipt.table.name} (${receipt.table.code})`
-                            : `${getOrderTypeLabel(receipt.orderType)}${
+                            ? `${translateTableName(receipt.table.name, lang, receipt.table.nameTranslations)} (${receipt.table.code})`
+                            : `${translateChannel(receipt.orderType, lang)}${
                                 receipt.customerName ? ` · ${receipt.customerName}` : ""
                               }`}
                         </p>
@@ -672,13 +695,15 @@ export function StaffWorkbenchClient({ user }: { user: StaffUser }) {
                           {formatCents(receipt.totalCents)}
                         </p>
                         <span className="mt-1 inline-block rounded-md bg-[#EEF4F0] px-2 py-0.5 text-[11px] font-semibold text-[#163A2B]">
-                          {receipt.paymentMethod}
+                          {translatePaymentMethod(receipt.paymentMethod, lang)}
                         </span>
                       </div>
                     </div>
 
-                    <div className="mt-3 flex items-center justify-between border-t border-[#E7ECE9] pt-2.5 text-xs text-[#5A6560]">
-                      <span>By {receipt.issuedBy.name}</span>
+                    <div className="mt-3 flex items-center justify-between gap-2 border-t border-[#E7ECE9] pt-2.5 text-xs text-[#5A6560]">
+                      <span>
+                        {t.staff.byCashier} {receipt.issuedBy.name}
+                      </span>
                       <span>
                         {new Date(receipt.issuedAt).toLocaleString([], {
                           month: "short",
@@ -694,8 +719,8 @@ export function StaffWorkbenchClient({ user }: { user: StaffUser }) {
                       onClick={() => setActiveReceipt(receipt)}
                       className="mt-3 inline-flex min-h-[44px] w-full cursor-pointer items-center justify-center gap-1.5 rounded-xl border border-[#E7ECE9] bg-[#FAFBF9] px-3 py-2 text-xs font-semibold text-[#1D2422] hover:border-[#163A2B]"
                     >
-                      <Printer className="h-4 w-4" />
-                      <span>View &amp; Print Receipt</span>
+                      <Printer className="h-4 w-4 shrink-0" />
+                      <span>{t.staff.viewPrintReceipt}</span>
                     </button>
                   </div>
                 ))
@@ -707,13 +732,13 @@ export function StaffWorkbenchClient({ user }: { user: StaffUser }) {
               <table className="w-full text-left text-sm">
                 <thead className="border-b border-[#E7ECE9] bg-[#FAFBF9] text-xs font-semibold text-[#5A6560]">
                   <tr>
-                    <th className="px-4 py-3">Receipt #</th>
-                    <th className="px-4 py-3">Table / Channel</th>
-                    <th className="px-4 py-3">Method</th>
-                    <th className="px-4 py-3">Issued By</th>
-                    <th className="px-4 py-3">Time</th>
-                    <th className="px-4 py-3 text-right">Total</th>
-                    <th className="px-4 py-3 text-right">Action</th>
+                    <th className="px-4 py-3">{t.staff.colReceiptNo}</th>
+                    <th className="px-4 py-3">{t.staff.colTableChannel}</th>
+                    <th className="px-4 py-3">{t.staff.colMethod}</th>
+                    <th className="px-4 py-3">{t.staff.colIssuedBy}</th>
+                    <th className="px-4 py-3">{t.staff.colTime}</th>
+                    <th className="px-4 py-3 text-right">{t.staff.colTotal}</th>
+                    <th className="px-4 py-3 text-right">{t.staff.colAction}</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-[#E7ECE9]">
@@ -723,7 +748,7 @@ export function StaffWorkbenchClient({ user }: { user: StaffUser }) {
                         colSpan={7}
                         className="px-4 py-10 text-center text-[#5A6560]"
                       >
-                        No receipts issued yet.
+                        {t.staff.noReceiptsYet}
                       </td>
                     </tr>
                   ) : (
@@ -735,12 +760,17 @@ export function StaffWorkbenchClient({ user }: { user: StaffUser }) {
                         <td className="px-4 py-3 text-[#5A6560]">
                           {receipt.table ? (
                             <span>
-                              {receipt.table.name} ({receipt.table.code})
+                              {translateTableName(
+                                receipt.table.name,
+                                lang,
+                                receipt.table.nameTranslations
+                              )}{" "}
+                              ({receipt.table.code})
                             </span>
                           ) : (
                             <div>
                               <span className="font-medium text-[#1D2422]">
-                                {getOrderTypeLabel(receipt.orderType)}
+                                {translateChannel(receipt.orderType, lang)}
                                 {receipt.customerName ? ` · ${receipt.customerName}` : ""}
                               </span>
                               {receipt.customerPhone && (
@@ -753,7 +783,7 @@ export function StaffWorkbenchClient({ user }: { user: StaffUser }) {
                         </td>
                         <td className="px-4 py-3">
                           <span className="rounded-md bg-[#EEF4F0] px-2 py-0.5 text-xs font-medium text-[#163A2B]">
-                            {receipt.paymentMethod}
+                            {translatePaymentMethod(receipt.paymentMethod, lang)}
                           </span>
                         </td>
                         <td className="px-4 py-3 text-[#5A6560]">
@@ -772,7 +802,7 @@ export function StaffWorkbenchClient({ user }: { user: StaffUser }) {
                             className="inline-flex min-h-[36px] cursor-pointer items-center gap-1 rounded-lg border border-[#E7ECE9] px-3 py-1.5 text-xs font-semibold text-[#1D2422] hover:border-[#163A2B]"
                           >
                             <Printer className="h-3.5 w-3.5" />
-                            <span>Receipt</span>
+                            <span>{t.staff.receiptBtn}</span>
                           </button>
                         </td>
                       </tr>
@@ -790,18 +820,20 @@ export function StaffWorkbenchClient({ user }: { user: StaffUser }) {
         <div className="no-print fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4">
           <div className="max-h-[90vh] w-full max-w-md overflow-y-auto rounded-2xl bg-white p-5 shadow-xl sm:p-6">
             <div className="mb-4 flex items-center justify-between border-b border-[#E7ECE9] pb-3">
-              <div>
+              <div className="min-w-0">
                 <h2 className="font-display text-xl font-semibold text-[#1D2422]">
-                  Checkout · {checkoutTarget.label}
+                  {t.staff.checkoutTitle} · {checkoutTarget.label}
                 </h2>
                 <p className="text-xs text-[#5A6560]">
-                  Consolidating {checkoutTarget.orders.length} unpaid order(s)
+                  {t.staff.consolidatingPrefix} {checkoutTarget.orders.length}{" "}
+                  {t.staff.consolidatingSuffix}
                 </p>
               </div>
               <button
                 type="button"
+                aria-label={t.common.close}
                 onClick={() => setCheckoutTarget(null)}
-                className="rounded-lg p-1 text-[#5A6560] hover:bg-[#FAFBF9]"
+                className="inline-flex min-h-[40px] min-w-[40px] shrink-0 cursor-pointer items-center justify-center rounded-lg p-1 text-[#5A6560] hover:bg-[#FAFBF9]"
               >
                 <X className="h-5 w-5" />
               </button>
@@ -814,11 +846,16 @@ export function StaffWorkbenchClient({ user }: { user: StaffUser }) {
                     {ord.orderNumber}
                   </p>
                   {ord.items.map((item) => (
-                    <div key={item.id} className="flex justify-between">
+                    <div key={item.id} className="flex justify-between gap-2">
                       <span>
-                        {item.quantity}× {item.nameSnapshot}
+                        {item.quantity}×{" "}
+                        {translateOrderItemName(
+                          item.nameSnapshot,
+                          lang,
+                          item.nameTranslationsSnapshot
+                        )}
                       </span>
-                      <span className="tabular-nums">
+                      <span className="tabular-nums shrink-0">
                         {formatCents(item.unitPriceCents * item.quantity)}
                       </span>
                     </div>
@@ -829,7 +866,7 @@ export function StaffWorkbenchClient({ user }: { user: StaffUser }) {
 
             <div className="mt-4 space-y-1 border-t border-[#E7ECE9] pt-3 text-sm">
               <div className="flex justify-between text-[#5A6560]">
-                <span>Subtotal</span>
+                <span>{t.common.subtotal}</span>
                 <span className="tabular-nums">
                   {formatCents(
                     checkoutTarget.orders.reduce((s, o) => s + o.subtotalCents, 0)
@@ -837,7 +874,7 @@ export function StaffWorkbenchClient({ user }: { user: StaffUser }) {
                 </span>
               </div>
               <div className="flex justify-between text-[#5A6560]">
-                <span>Tax (8%)</span>
+                <span>{t.common.tax}</span>
                 <span className="tabular-nums">
                   {formatCents(
                     checkoutTarget.orders.reduce((s, o) => s + o.taxCents, 0)
@@ -845,7 +882,7 @@ export function StaffWorkbenchClient({ user }: { user: StaffUser }) {
                 </span>
               </div>
               <div className="flex justify-between text-base font-bold text-[#1D2422]">
-                <span>Amount Due</span>
+                <span>{t.staff.amountDue}</span>
                 <span className="tabular-nums text-[#163A2B]">
                   {formatCents(
                     checkoutTarget.orders.reduce((s, o) => s + o.totalCents, 0)
@@ -856,13 +893,13 @@ export function StaffWorkbenchClient({ user }: { user: StaffUser }) {
 
             <div className="mt-4">
               <p className="mb-2 text-xs font-semibold text-[#5A6560]">
-                Payment Method
+                {t.staff.paymentMethod}
               </p>
               <div className="grid grid-cols-3 gap-2">
                 {[
-                  { id: "CASH", label: "Cash", icon: Banknote },
-                  { id: "CARD", label: "Card", icon: CreditCard },
-                  { id: "QR_PAY", label: "QR Pay", icon: QrCode },
+                  { id: "CASH", label: t.staff.payCash, icon: Banknote },
+                  { id: "CARD", label: t.staff.payCard, icon: CreditCard },
+                  { id: "QR_PAY", label: t.staff.payQr, icon: QrCode },
                 ].map((m) => {
                   const Icon = m.icon;
                   return (
@@ -872,13 +909,13 @@ export function StaffWorkbenchClient({ user }: { user: StaffUser }) {
                       onClick={() =>
                         setPaymentMethod(m.id as "CASH" | "CARD" | "QR_PAY")
                       }
-                      className={`flex flex-col items-center gap-1 rounded-xl border py-2.5 text-xs font-semibold transition ${
+                      className={`flex min-h-[56px] cursor-pointer flex-col items-center justify-center gap-1 rounded-xl border px-2 py-2.5 text-center text-xs font-semibold leading-snug transition ${
                         paymentMethod === m.id
                           ? "border-[#163A2B] bg-[#EEF4F0] text-[#163A2B]"
                           : "border-[#E7ECE9] bg-white text-[#5A6560]"
                       }`}
                     >
-                      <Icon className="h-4 w-4" />
+                      <Icon className="h-4 w-4 shrink-0" />
                       <span>{m.label}</span>
                     </button>
                   );
@@ -890,9 +927,9 @@ export function StaffWorkbenchClient({ user }: { user: StaffUser }) {
               type="button"
               disabled={isCheckingOut}
               onClick={handleConfirmCheckout}
-              className="mt-5 w-full rounded-xl bg-[#163A2B] py-3 text-sm font-semibold text-white hover:bg-[#1E4D39] disabled:opacity-60"
+              className="mt-5 min-h-[48px] w-full cursor-pointer rounded-xl bg-[#163A2B] py-3 text-sm font-semibold text-white hover:bg-[#1E4D39] disabled:opacity-60"
             >
-              {isCheckingOut ? "Issuing Receipt..." : "Confirm Payment & Issue Receipt"}
+              {isCheckingOut ? t.staff.issuingReceipt : t.staff.confirmCheckout}
             </button>
           </div>
         </div>
@@ -904,12 +941,13 @@ export function StaffWorkbenchClient({ user }: { user: StaffUser }) {
           <div className="max-h-[90vh] w-full max-w-sm overflow-y-auto rounded-2xl bg-white p-5 shadow-2xl sm:p-6">
             <div className="no-print mb-3 flex items-center justify-between">
               <span className="text-xs font-semibold text-[#5A6560]">
-                Customer Receipt Preview
+                {t.staff.receiptPreview}
               </span>
               <button
                 type="button"
+                aria-label={t.common.close}
                 onClick={() => setActiveReceipt(null)}
-                className="rounded-lg p-1 text-[#5A6560] hover:bg-[#FAFBF9]"
+                className="inline-flex min-h-[40px] min-w-[40px] cursor-pointer items-center justify-center rounded-lg p-1 text-[#5A6560] hover:bg-[#FAFBF9]"
               >
                 <X className="h-5 w-5" />
               </button>
@@ -918,66 +956,70 @@ export function StaffWorkbenchClient({ user }: { user: StaffUser }) {
             <div className="printable-area rounded-xl border border-dashed border-stone-300 bg-white p-5 font-mono text-xs text-[#1D2422]">
               <div className="border-b border-dashed border-stone-300 pb-3 text-center">
                 <p className="text-base font-bold tracking-tight">
-                  DINING RECEIPT
+                  {t.staff.receiptHeader}
                 </p>
               </div>
 
-              <div className="space-y-1 border-b border-dashed border-stone-300 py-3">
-                <div className="flex justify-between">
-                  <span>Receipt:</span>
-                  <span className="font-bold">{activeReceipt.receiptNumber}</span>
+              <div className="space-y-1.5 border-b border-dashed border-stone-300 py-3">
+                <div className="flex items-start justify-between gap-2">
+                  <span className="shrink-0 whitespace-nowrap">{t.staff.receiptNo}</span>
+                  <span className="text-right font-bold">{activeReceipt.receiptNumber}</span>
                 </div>
-                <div className="flex justify-between">
-                  <span>{activeReceipt.table ? "Table:" : "Channel:"}</span>
-                  <span>
+                <div className="flex items-start justify-between gap-2">
+                  <span className="shrink-0 whitespace-nowrap">
+                    {activeReceipt.table ? t.staff.receiptTable : t.staff.receiptChannel}
+                  </span>
+                  <span className="text-right">
                     {activeReceipt.table
-                      ? `${activeReceipt.table.name} (${activeReceipt.table.code})`
-                      : getOrderTypeLabel(activeReceipt.orderType)}
+                      ? `${translateTableName(activeReceipt.table.name, lang, activeReceipt.table.nameTranslations)} (${activeReceipt.table.code})`
+                      : translateChannel(activeReceipt.orderType, lang)}
                   </span>
                 </div>
                 {!activeReceipt.table && activeReceipt.qrSource && (
-                  <div className="flex justify-between">
-                    <span>QR Source:</span>
-                    <span>{activeReceipt.qrSource}</span>
+                  <div className="flex items-start justify-between gap-2">
+                    <span className="shrink-0 whitespace-nowrap">{t.staff.receiptQrSource}</span>
+                    <span className="text-right">{activeReceipt.qrSource}</span>
                   </div>
                 )}
                 {!activeReceipt.table && activeReceipt.customerName && (
-                  <div className="flex justify-between">
-                    <span>Customer:</span>
-                    <span>{activeReceipt.customerName}</span>
+                  <div className="flex items-start justify-between gap-2">
+                    <span className="shrink-0 whitespace-nowrap">{t.staff.receiptCustomer}</span>
+                    <span className="text-right">{activeReceipt.customerName}</span>
                   </div>
                 )}
                 {!activeReceipt.table && activeReceipt.customerPhone && (
-                  <div className="flex justify-between">
-                    <span>Phone:</span>
-                    <span>{activeReceipt.customerPhone}</span>
+                  <div className="flex items-start justify-between gap-2">
+                    <span className="shrink-0 whitespace-nowrap">{t.staff.receiptPhone}</span>
+                    <span className="text-right">{activeReceipt.customerPhone}</span>
                   </div>
                 )}
                 {!activeReceipt.table &&
                   activeReceipt.orders[0]?.pickupTime && (
-                    <div className="flex justify-between">
-                      <span>Pickup:</span>
-                      <span>{activeReceipt.orders[0].pickupTime}</span>
+                    <div className="flex items-start justify-between gap-2">
+                      <span className="shrink-0 whitespace-nowrap">{t.staff.receiptPickup}</span>
+                      <span className="text-right">
+                        {translatePickupWindow(activeReceipt.orders[0].pickupTime, lang)}
+                      </span>
                     </div>
                   )}
                 {!activeReceipt.table &&
                   activeReceipt.orders[0]?.deliveryAddress && (
-                    <div className="flex justify-between gap-4">
-                      <span>Address:</span>
+                    <div className="flex items-start justify-between gap-4">
+                      <span className="shrink-0 whitespace-nowrap">{t.staff.receiptAddress}</span>
                       <span className="text-right">
                         {activeReceipt.orders[0].deliveryAddress}
                       </span>
                     </div>
                   )}
-                <div className="flex justify-between">
-                  <span>Date:</span>
-                  <span>
+                <div className="flex items-start justify-between gap-2">
+                  <span className="shrink-0 whitespace-nowrap">{t.staff.receiptDate}</span>
+                  <span className="text-right">
                     {new Date(activeReceipt.issuedAt).toLocaleString()}
                   </span>
                 </div>
-                <div className="flex justify-between">
-                  <span>Cashier:</span>
-                  <span>{activeReceipt.issuedBy.name}</span>
+                <div className="flex items-start justify-between gap-2">
+                  <span className="shrink-0 whitespace-nowrap">{t.staff.receiptCashier}</span>
+                  <span className="text-right">{activeReceipt.issuedBy.name}</span>
                 </div>
               </div>
 
@@ -986,9 +1028,14 @@ export function StaffWorkbenchClient({ user }: { user: StaffUser }) {
                   ord.items.map((item) => (
                     <div key={item.id} className="flex justify-between gap-2">
                       <span>
-                        {item.quantity}x {item.nameSnapshot}
+                        {item.quantity}x{" "}
+                        {translateOrderItemName(
+                          item.nameSnapshot,
+                          lang,
+                          item.nameTranslationsSnapshot
+                        )}
                       </span>
-                      <span className="tabular-nums">
+                      <span className="tabular-nums shrink-0">
                         {formatCents(item.unitPriceCents * item.quantity)}
                       </span>
                     </div>
@@ -998,19 +1045,19 @@ export function StaffWorkbenchClient({ user }: { user: StaffUser }) {
 
               <div className="space-y-1 border-b border-dashed border-stone-300 py-3">
                 <div className="flex justify-between">
-                  <span>Subtotal</span>
+                  <span>{t.common.subtotal}</span>
                   <span className="tabular-nums">
                     {formatCents(activeReceipt.subtotalCents)}
                   </span>
                 </div>
                 <div className="flex justify-between">
-                  <span>Tax (8%)</span>
+                  <span>{t.common.tax}</span>
                   <span className="tabular-nums">
                     {formatCents(activeReceipt.taxCents)}
                   </span>
                 </div>
                 <div className="flex justify-between text-sm font-bold">
-                  <span>TOTAL</span>
+                  <span>{t.staff.receiptTotalUpper}</span>
                   <span className="tabular-nums">
                     {formatCents(activeReceipt.totalCents)}
                   </span>
@@ -1019,10 +1066,11 @@ export function StaffWorkbenchClient({ user }: { user: StaffUser }) {
 
               <div className="pt-3 text-center">
                 <p className="font-semibold">
-                  PAID VIA {activeReceipt.paymentMethod}
+                  {t.staff.receiptPaidVia}{" "}
+                  {translatePaymentMethod(activeReceipt.paymentMethod, lang)}
                 </p>
                 <p className="mt-1 text-[11px] text-stone-500">
-                  Thank you for dining with us!
+                  {t.staff.receiptThanks}
                 </p>
               </div>
             </div>
@@ -1031,17 +1079,17 @@ export function StaffWorkbenchClient({ user }: { user: StaffUser }) {
               <button
                 type="button"
                 onClick={() => window.print()}
-                className="inline-flex flex-1 items-center justify-center gap-2 rounded-xl bg-[#163A2B] py-2.5 text-sm font-semibold text-white hover:bg-[#1E4D39]"
+                className="inline-flex min-h-[44px] flex-1 cursor-pointer items-center justify-center gap-2 rounded-xl bg-[#163A2B] py-2.5 text-sm font-semibold text-white hover:bg-[#1E4D39]"
               >
-                <Printer className="h-4 w-4" />
-                <span>Print Receipt</span>
+                <Printer className="h-4 w-4 shrink-0" />
+                <span>{t.staff.printReceipt}</span>
               </button>
               <button
                 type="button"
                 onClick={() => setActiveReceipt(null)}
-                className="rounded-xl border border-[#E7ECE9] px-4 py-2.5 text-sm font-semibold text-[#1D2422]"
+                className="min-h-[44px] cursor-pointer rounded-xl border border-[#E7ECE9] px-4 py-2.5 text-sm font-semibold text-[#1D2422]"
               >
-                Close
+                {t.common.close}
               </button>
             </div>
           </div>

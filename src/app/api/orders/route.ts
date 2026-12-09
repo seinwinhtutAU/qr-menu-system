@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/db";
 import { requireRole } from "@/lib/auth";
 import {
@@ -9,6 +10,7 @@ import {
   isOnlineQrValid,
   ORDER_TYPES,
 } from "@/lib/format";
+import { buildOrderItemTranslationsSnapshot } from "@/lib/i18n";
 
 export async function GET(req: NextRequest) {
   const tableToken = req.nextUrl.searchParams.get("tableToken")?.trim();
@@ -47,6 +49,7 @@ export async function GET(req: NextRequest) {
           select: {
             id: true,
             nameSnapshot: true,
+            nameTranslationsSnapshot: true,
             unitPriceCents: true,
             quantity: true,
             notes: true,
@@ -92,6 +95,7 @@ export async function GET(req: NextRequest) {
           select: {
             id: true,
             nameSnapshot: true,
+            nameTranslationsSnapshot: true,
             unitPriceCents: true,
             quantity: true,
             notes: true,
@@ -189,6 +193,7 @@ export async function POST(req: NextRequest) {
     const orderItemsData: {
       menuItemId: string;
       nameSnapshot: string;
+      nameTranslationsSnapshot: Prisma.InputJsonValue;
       unitPriceCents: number;
       quantity: number;
       notes: string;
@@ -221,6 +226,10 @@ export async function POST(req: NextRequest) {
       orderItemsData.push({
         menuItemId: dbItem.id,
         nameSnapshot: dbItem.name,
+        nameTranslationsSnapshot: buildOrderItemTranslationsSnapshot(
+          dbItem.name,
+          dbItem.translations
+        ) as Prisma.InputJsonValue,
         unitPriceCents: dbItem.priceCents,
         quantity: qty,
         notes: String(input.notes ?? "").trim(),
@@ -272,6 +281,7 @@ export async function POST(req: NextRequest) {
             select: {
               id: true,
               nameSnapshot: true,
+              nameTranslationsSnapshot: true,
               unitPriceCents: true,
               quantity: true,
               notes: true,
@@ -379,6 +389,7 @@ export async function POST(req: NextRequest) {
             select: {
               id: true,
               nameSnapshot: true,
+              nameTranslationsSnapshot: true,
               unitPriceCents: true,
               quantity: true,
               notes: true,
